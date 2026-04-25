@@ -13,7 +13,7 @@ Figure~\ref{fig:task1-system-pipeline} summarizes the final Task~1 pipeline disc
 
 \subsection{BM25 and SAILER Baselines}
 
-We keep BM25 and SAILER as the main baselines. BM25 represents a strong lexical retrieval baseline, while SAILER corresponds to the legal encoder architecture proposed by THUIR@COLIEE 2023 \cite{li2023thuir}. In our experiments, SAILER is not retrained. We directly use the released model for embedding and similarity scoring.\footnote{\url{https://huggingface.co/CSHaitao/SAILER_en_finetune}} This setting is relatively favorable to SAILER because the released fine-tuned model may already have seen data overlapping with, or at least very close to, our validation distribution.
+We keep BM25 and SAILER as the main baselines. BM25 represents a strong lexical retrieval baseline, while SAILER corresponds to the legal encoder architecture proposed by THUIR@COLIEE 2023 \cite{li2023thuir}. In our experiments, we directly use the released SAILER model for embedding and similarity scoring.\footnote{\url{https://huggingface.co/CSHaitao/SAILER_en_finetune}} This setting is relatively favorable to SAILER because the released fine-tuned model may already have seen data overlapping with, or at least very close to, our validation distribution.
 
 Our lexical features mainly come from BM25 and query likelihood with Dirichlet smoothing (QLD). For a query $q$ and document $d$, BM25 is \cite{robertson2009bm25}
 \begin{equation}
@@ -29,7 +29,7 @@ where $c(t,q)$ and $c(t,d)$ are term counts and $p(t \mid C)$ is the collection 
 \subsection{Long-Context Encoding with ModernBERT}
 
 \begin{sloppypar}
-To test whether truncation is the key bottleneck, we use Answer.AI's ModernBERT-base\footnote{\url{https://huggingface.co/answerdotai/ModernBERT-base}} encoder. ModernBERT natively supports 8192 tokens and is therefore better suited than SAILER for long judgments in principle \cite{warner2024modernbert}. In practice, however, if one contrastive batch contains one query, one positive, and 15 negatives, then 17 long documents must be encoded in one update step. On a single RTX 4080 SUPER 16GB, this makes 8192-token training infeasible, so all formal experiments use 4096 tokens instead.
+To test whether truncation is the key bottleneck, we use Answer.AI's ModernBERT-base\footnote{\url{https://huggingface.co/answerdotai/ModernBERT-base}} encoder. ModernBERT natively supports 8192 tokens and is therefore better suited than SAILER for long judgments in principle \cite{warner2024modernbert}. In practice, however, if one contrastive batch contains one query, one positive, and 15 negatives, then 17 long documents must be encoded in one update step. On a single RTX 4080 SUPER 16GB, this makes 8192-token training infeasible, so all formal experiments use 4096 tokens.
 \end{sloppypar}
 
 For each judgment, we use the encoder's leading `[CLS]` vector as the dense retrieval representation, followed in the implementation by a projector and L2 normalization. All dense rankings in this paper are then computed with cosine similarity.
@@ -57,7 +57,7 @@ Our most important methodological change is replacing static hard negatives with
 \quad n \in \mathcal{C}_i,
 \end{equation}
 where $s_e$ is the current epoch similarity score and $\alpha$ controls how peaked the distribution is. In our implementation, the sampling temperature is set to 1.0, which corresponds to $\alpha=1$.
-This keeps negative difficulty synchronized with the current model state rather than freezing it at a BM25-defined lexical notion of hardness.
+This keeps negative difficulty synchronized with the current model state and avoids freezing it at a BM25-defined lexical notion of hardness.
 
 \subsection{Domain-Adaptive Pretraining}
 
@@ -67,7 +67,7 @@ Beyond task-specific SFT, we apply DAPT on the Common Pile CaseLaw Access Projec
 
 We apply year-based scope filtering both during training data construction and during inference. The legal intuition is simple: a judge may cite prior cases, but not future ones. For each query, we therefore extract a decision year and restrict the negative pool and inference candidates to legally plausible older cases. Importantly, the current implementation does not discard gold positives when they fall outside the heuristic scope; such positives are still kept as supervised positive pairs.
 
-During training, scope filtering prevents future judgments from being mixed into the negative set. During inference, we build a query-specific \texttt{query\_candidate\_scope} index offline and reuse it during similarity computation and reranking, so each query scores only candidates inside its own scope rather than the full corpus. In the shared scope index used here, the implementation rule is \texttt{candidate\_year <= query\_year + 1}, with a conservative one-year slack to absorb year-extraction noise.
+During training, scope filtering prevents future judgments from being mixed into the negative set. During inference, we build a per-query \texttt{query\_candidate\_scope} index offline and reuse it during similarity computation and reranking, so each query scores only candidates inside its own scope. In the shared scope index used here, the implementation rule is \texttt{candidate\_year <= query\_year + 1}, with a conservative one-year slack to absorb year-extraction noise.
 
 \subsection{Learning to Rank (LTR)}
 
@@ -77,4 +77,4 @@ The ranking model is LightGBM's \texttt{LGBMRanker}, trained with the \texttt{la
 
 \subsection{Post-processing}
 
-After query-wise reranking, we apply two kinds of post-processing. The first is common legal filtering, including query-specific year-scope filtering and self-document removal; the latter removes only the exact same case where \texttt{candidate\_id=query\_id}. The second is cut-off search on the validation set. Instead of always keeping the top 5 ranked items, we compare three strategies. \texttt{fixed\_topk} keeps the top $k$ items. \texttt{largest\_gap\_cutoff} finds the largest score drop within the top $N$ candidates and uses it as the truncation point. \texttt{ratio\_cutoff} keeps candidates whose score remains above a fixed ratio of the top score. The best parameters and results are reported in Section~7.
+After query-wise reranking, we apply two kinds of post-processing. The first is common legal filtering, including candidate-scope adjustment according to each query judgment year and self-document removal; the latter removes only the exact same case where \texttt{candidate\_id=query\_id}. The second is cut-off search on the validation set. We compare three strategies. \texttt{fixed\_topk} keeps the top $k$ items, where $k$ is the maximum number of candidates returned per query. \texttt{ratio\_cutoff} uses the top score as a reference, keeps candidates whose score is at least $p$ times that top score, and bounds the number of retained candidates by lower and upper limits $l$ and $h$. \texttt{largest\_gap\_cutoff} inspects the top $N$ candidates, finds the largest adjacent score drop, and cuts the list there; \texttt{buffer} keeps additional candidates after the gap, while $l$ and $h$ again define the minimum and maximum output size. The best parameters and results are reported in Section~7.

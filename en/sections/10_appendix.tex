@@ -1,0 +1,93 @@
+\appendix
+\onecolumn
+\renewcommand{\thetable}{\thesection.\arabic{table}}
+\renewcommand{\theHtable}{\thesection.\arabic{table}}
+
+\refstepcounter{section}
+\section*{Appendix \thesection. Training Hyperparameters}
+\label{app:train-hparams}
+\setcounter{table}{0}
+
+\begin{center}
+  \scriptsize
+  \setlength{\tabcolsep}{5pt}
+  \begin{tabular}{p{0.12\textwidth}p{0.26\textwidth}p{0.56\textwidth}}
+    \toprule
+    Module & Hyperparameter & Value \\
+    \midrule
+    Hardware & GPU & 1 $\times$ NVIDIA RTX 4080 SUPER 16GB \\
+    DAPT & Corpus & U.S. case law corpus \\
+    DAPT & Objective & Masked language modeling (MLM) \\
+    DAPT & Training time & About 60 hours (0.384 epoch) \\
+    DAPT & Precision & bf16 \\
+    SFT & Backbone encoder & ModernBERT-base \\
+    SFT & Attention mechanism & Hugging Face implementation uses \texttt{flash\_attention\_2} \\
+    SFT & Max length & 4096 tokens \\
+    SFT & Contrastive sample composition & 1 query + 1 noticed case + 15 negatives \\
+    SFT & Documents encoded per retrieval forward pass & 8 \\
+    SFT & Per-device train batch size & 1 \\
+    SFT & Gradient accumulation & 4 \\
+    SFT & Learning rate & $5\times10^{-6}$ \\
+    SFT & Temperature learning rate & $5\times10^{-4}$ \\
+    SFT & Dynamic negative softmax $\alpha$ & 1.0 \\
+    SFT & Epochs & 20 \\
+    SFT & Warmup ratio & 0.1 \\
+    SFT & Optimizer & AdamW fused \\
+    SFT & Precision & fp16 \\
+    SFT & Early stopping & Validation \texttt{eval\_global\_f1}, patience = 5 \\
+    LTR & Objective & \texttt{lambdarank} \\
+    LTR & Metric & \texttt{ndcg} \\
+    LTR & \texttt{n\_estimators} & 600 \\
+    LTR & Learning rate & 0.05 \\
+    LTR & \texttt{num\_leaves} & 63 \\
+    LTR & Subsample & 0.8 \\
+    LTR & \texttt{colsample\_bytree} & 0.8 \\
+    LTR & Early stopping & 50 rounds \\
+    \bottomrule
+  \end{tabular}
+  \captionof{table}{Main training hyperparameters.}
+  \label{tab:train-hparams-app}
+\end{center}
+
+\clearpage
+
+\refstepcounter{section}
+\section*{Appendix \thesection. Official Team Ranking}
+\label{app:official-ranking}
+\setcounter{table}{0}
+
+\begin{center}
+  \scriptsize
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{rllccc}
+    \toprule
+    Rank & Team & Best Run & F1 & Precision & Recall \\
+    \midrule
+    1 & NOWJ & \texttt{submission\_2} & 0.4220 & 0.4235 & 0.4206 \\
+    2 & JNLP & \texttt{random\_forest} & 0.4126 & 0.4341 & 0.3931 \\
+    3 & SIL & \texttt{submission\_sil2} & 0.3871 & 0.4186 & 0.3600 \\
+    4 & mezza & \texttt{task\_1\_mezzanino} & 0.3289 & 0.3161 & 0.3429 \\
+    5 & INTIT & \texttt{3.intit\_bm25\_year} & 0.3165 & 0.3249 & 0.3086 \\
+    6 & DU & \texttt{du3} & 0.3141 & 0.2945 & 0.3366 \\
+    7 & FLNLP & \texttt{task1\_flnlpltr} & 0.2935 & 0.2619 & 0.3337 \\
+    8 & UA & \texttt{ua\_run3} & 0.2666 & 0.2038 & 0.3851 \\
+    9 & UCD-CS & \texttt{ucdcs3} & 0.2645 & 0.2480 & 0.2834 \\
+    10 & JUNLLP & \texttt{task1\_run2\_results} & 0.2525 & 0.2193 & 0.2977 \\
+    11 & 74688 & \texttt{task-1-ualbany} & 0.2346 & 0.2130 & 0.2611 \\
+    12 & UB2026 & \texttt{run1} & 0.2233 & 0.2338 & 0.2137 \\
+    13 & Sach & \texttt{sach\_task1\_run2} & 0.2231 & 0.1631 & 0.3531 \\
+    14 & BJPWH & \texttt{bjpwh3} & 0.2101 & 0.1510 & 0.3451 \\
+    15 & ABAI & \texttt{run2recall} & 0.1771 & 0.1596 & 0.1989 \\
+    16 & AIIRLab & \texttt{task1\_aiirqwen} & 0.1516 & 0.2642 & 0.1063 \\
+    17 & bosch & \texttt{bosch\_task1\_run} & 0.1466 & 0.0892 & 0.4103 \\
+    18 & KeioAndrewShin & \texttt{task1\_submission\_v9} & 0.1383 & 0.1527 & 0.1263 \\
+    19 & CityUMO & \texttt{task1\_submission} & 0.0000 & 0.0000 & 0.0000 \\
+    20 & ClaUSurf & \texttt{task1\_clsmhc13f} & 0.0000 & 0.0000 & 0.0000 \\
+    21 & NIT26 & \texttt{task1\_run1} & 0.0000 & 0.0000 & 0.0000 \\
+    22 & NRCBMU & \texttt{hyb1sailbge} & 0.0000 & 0.0000 & 0.0000 \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \captionof{table}{Best official Task~1 result from each team in COLIEE 2026 \cite{coliee2026task1results}.}
+  \label{tab:official-ranking-app}
+\end{center}

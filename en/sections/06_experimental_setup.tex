@@ -19,45 +19,7 @@ All dense models are evaluated with cosine similarity. Dense retrieval checkpoin
 
 \subsection{Models and Hyperparameters}
 
-Our best model uses ModernBERT-base as the backbone encoder, first performs DAPT on U.S. case law, and then runs contrastive SFT on COLIEE Task~1. The main training settings are summarized in Table~\ref{tab:train-hparams}. Post-processing uses a broad validation-time grid search over fixed top-$k$, ratio cut-off, and largest-gap cut-off, and then applies the best strategy to the final submission.
-
-\begin{table}[t]
-  \centering
-  \scriptsize
-  \begin{tabular}{lll}
-    \toprule
-    Module & Hyperparameter & Value \\
-    \midrule
-    DAPT & Corpus & U.S. case law corpus \\
-    DAPT & Objective & Masked language modeling (MLM) \\
-    DAPT & Training time & About 60 hours (0.384 epoch) \\
-    DAPT & Precision & bf16 \\
-    Dense / SFT & Backbone encoder & ModernBERT-base \\
-    Dense / SFT & Max length & 4096 tokens \\
-    Dense / SFT & Contrastive sample composition & 1 query + 1 noticed + 15 negatives \\
-    Dense / SFT & retrieval batch size & 8 \\
-    Dense / SFT & per-device train batch size & 1 \\
-    Dense / SFT & gradient accumulation & 4 \\
-    Dense / SFT & learning rate & $5\times10^{-6}$ \\
-    Dense / SFT & temperature learning rate & $5\times10^{-4}$ \\
-    Dense / SFT & dynamic negative softmax $\alpha$ & 1.0 \\
-    Dense / SFT & epochs & 20 \\
-    Dense / SFT & warmup ratio & 0.1 \\
-    Dense / SFT & optimizer & AdamW fused \\
-    Dense / SFT & precision & fp16 \\
-    LTR & objective & lambdarank \\
-    LTR & metric & ndcg \\
-    LTR & n\_estimators & 600 \\
-    LTR & learning rate & 0.05 \\
-    LTR & num\_leaves & 63 \\
-    LTR & subsample & 0.8 \\
-    LTR & colsample\_bytree & 0.8 \\
-    LTR & early stopping & 50 rounds \\
-    \bottomrule
-  \end{tabular}
-  \caption{Main training hyperparameters.}
-  \label{tab:train-hparams}
-\end{table}
+Our best model uses ModernBERT-base as the backbone encoder, first performs DAPT on U.S. case law, and then runs contrastive SFT on COLIEE Task~1. The core setup uses a 4096-token encoder, contrastive samples of 1 query + 1 noticed case + 15 negatives, and a single NVIDIA RTX 4080 SUPER 16GB GPU. The full hyperparameter table is moved to Appendix~\ref{app:train-hparams}. Post-processing uses a broad validation-time grid search over fixed top-$k$, ratio cut-off, and largest-gap cut-off, and then applies the best strategy to the final submission.
 
 \subsection{Hardware}
 

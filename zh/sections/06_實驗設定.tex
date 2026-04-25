@@ -19,45 +19,7 @@ F1@k=\frac{2 \cdot P@k \cdot R@k}{P@k+R@k}.
 
 \subsection{模型與訓練超參數}
 
-最終最佳模型使用 ModernBERT-base 為 encoder，先在美國判決書上做 DAPT，再於 COLIEE Task~1 上進行對比式 SFT。主要超參數整理於表~\ref{tab:train-hparams}。後續的 post-processing 則在 validation 上以擴大的 grid search 搜尋固定 top-$k$、ratio cut-off 與 largest-gap cut-off 三種策略的最佳參數，最後再把最佳模式套用到測試集提交檔。
-
-\begin{table}[t]
-  \centering
-  \scriptsize
-  \begin{tabular}{lll}
-    \toprule
-    模組 & 超參數 & 數值 \\
-    \midrule
-    DAPT & 語料 & 美國判決書語料 \\
-    DAPT & 目標 & Masked language modeling（MLM） \\
-    DAPT & 訓練時間 & 約 60 小時（0.384 epoch） \\
-    DAPT & precision & bf16 \\
-    Dense / SFT & Backbone encoder & ModernBERT-base \\
-    Dense / SFT & 最大長度 & 4096 tokens \\
-    Dense / SFT & 每個對比式樣本組成 & 1 query + 1 noticed + 15 negatives \\
-    Dense / SFT & retrieval batch size & 8 \\
-    Dense / SFT & per-device train batch size & 1 \\
-    Dense / SFT & gradient accumulation & 4 \\
-    Dense / SFT & learning rate & $5\times10^{-6}$ \\
-    Dense / SFT & temperature learning rate & $5\times10^{-4}$ \\
-    Dense / SFT & dynamic negative softmax $\alpha$ & 1.0 \\
-    Dense / SFT & epochs & 20 \\
-    Dense / SFT & warmup ratio & 0.1 \\
-    Dense / SFT & optimizer & AdamW fused \\
-    Dense / SFT & precision & fp16 \\
-    LTR & objective & lambdarank \\
-    LTR & metric & ndcg \\
-    LTR & n\_estimators & 600 \\
-    LTR & learning rate & 0.05 \\
-    LTR & num\_leaves & 63 \\
-    LTR & subsample & 0.8 \\
-    LTR & colsample\_bytree & 0.8 \\
-    LTR & early stopping & 50 rounds \\
-    \bottomrule
-  \end{tabular}
-  \caption{本研究主要訓練超參數。}
-  \label{tab:train-hparams}
-\end{table}
+最終最佳模型使用 ModernBERT-base 為 encoder，先在美國判決書上做 DAPT，再於 COLIEE Task~1 上進行對比式 SFT。核心設定包括 4096-token encoder、每筆對比式樣本由 1 個 query、1 個 noticed case 與 15 個 negatives 組成，以及單張 NVIDIA RTX 4080 SUPER 16GB GPU。完整超參數表移至附錄~\ref{app:train-hparams}。後續的 post-processing 則在 validation 上以擴大的 grid search 搜尋固定 top-$k$、ratio cut-off 與 largest-gap cut-off 三種策略的最佳參數，最後再把最佳模式套用到測試集提交檔。
 
 \subsection{硬體環境}
 

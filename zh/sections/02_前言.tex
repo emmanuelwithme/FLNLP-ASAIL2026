@@ -44,6 +44,6 @@ COLIEE 2026 本身就是明顯的長文本任務。表~\ref{tab:length-stats} �
   \label{tab:thuir-table3-excerpt}
 \end{table}
 
-基於上述觀察，本文採用原生支援 8192 tokens 的 ModernBERT \cite{warner2024modernbert} 作為長文本 encoder，並在美國判決書上進行 domain-adaptive pretraining（DAPT），也就是以 masked language modeling（MLM）進行 continued pretraining。然而，實務上的主要瓶頸很快轉為硬體限制：在單張 NVIDIA RTX 4080 SUPER 16GB 上，正式實驗只能使用 4096 tokens。此外，受限於硬體限制，DAPT 約訓練 60 小時，也只覆蓋 0.384 epoch，沒有完整看過全部 673 萬篇美國判決書。
+基於上述觀察，本文採用原生支援 8192 tokens 的 ModernBERT \cite{warner2024modernbert} 作為長文本 encoder，並在美國判決書上進行 domain-adaptive pretraining（DAPT），也就是以 masked language modeling（MLM）進行 continued pretraining。然而，受限於本研究僅使用單張 NVIDIA RTX 4080 SUPER 16GB，在對比式學習一個 batch 會一次送進 17 篇判決書（1 篇 query、1 篇 noticed case 與 15 篇 negatives）的情況下，VRAM 不足，因此正式實驗僅能以 4096 tokens 為上限；另外，DAPT 的訓練也只覆蓋 0.384 epoch，沒有完整看過全部 673 萬篇美國判決書。
 
-本文有三個主要貢獻。第一，我們以 COLIEE 2026 重新檢驗長文本假設，並說明 query 表示方式與可見上下文長度的交互作用。第二，我們證明法律判決以嵌入為基礎的檢索模型能否穩定收斂，關鍵主要在於負樣本選取；靜態 BM25 hard negatives 幾乎無法訓練，動態負樣本則能穩定訓練，而年份範圍過濾提供較小但一致的額外收益。第三，我們把 embedding-based retrieval、scope filtering、LightGBM learning-to-rank（LTR），以及以 dynamic cut-off 為主要關鍵一環的 post-processing 整合成完整系統，最終在 COLIEE 2026 Task~1 官方結果中取得第 7 名 \cite{coliee2026task1results}。
+本文有三個主要貢獻。第一，我們以 COLIEE 2026 重新檢驗長文本假設，並說明 query 表示方式與可見上下文長度的交互作用。第二，我們證明法律判決以嵌入為基礎的檢索模型能否穩定收斂，關鍵主要在於負樣本選取；靜態 BM25 hard negatives 幾乎無法訓練，動態負樣本則能穩定訓練，而年份範圍過濾提供較小但一致的額外收益。第三，我們把 embedding-based retrieval、scope filtering、LightGBM learning-to-rank（LTR），以及以 dynamic cut-off 為主要關鍵一環的 post-processing 整合成完整系統，最終在 COLIEE 2026 Task~1 官方結果中取得第 7 名（共 22 組）\cite{coliee2026task1results}。

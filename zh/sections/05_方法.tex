@@ -13,7 +13,7 @@
 
 \subsection{BM25 與 SAILER 基線}
 
-我們保留 BM25 與 SAILER 作為主要基線。BM25 代表 lexical retrieval 的強基線；SAILER 則對應 THUIR@COLIEE 2023 提出的 legal encoder \cite{li2023thuir}。在本文中，SAILER 不再重新 fine-tune，而是直接使用既有模型進行嵌入與相似度計算\footnote{\url{https://huggingface.co/CSHaitao/SAILER_en_finetune}}。這個設定其實對 SAILER 偏有利，因為其公開 fine-tuning 模型很可能已經看過與本文 valid split 重疊、或至少高度相近的資料分布。
+我們保留 BM25 與 SAILER 作為主要基線。BM25 代表 lexical retrieval 的強基線；SAILER 則對應 THUIR@COLIEE 2023 提出的 legal encoder \cite{li2023thuir}。在本文中，SAILER 直接使用既有模型進行嵌入與相似度計算\footnote{\url{https://huggingface.co/CSHaitao/SAILER_en_finetune}}。這個設定其實對 SAILER 偏有利，因為其公開 fine-tuning 模型很可能已經看過與本文 valid split 重疊、或至少高度相近的資料分布。
 
 本文的 lexical features 主要來自 BM25 與 query likelihood model（QLD）。對 query $q$ 與文件 $d$，BM25 分數為 \cite{robertson2009bm25}
 \begin{equation}
@@ -41,7 +41,7 @@
 \frac{\exp\left(s(q_i,p_i)/\tau\right)}
 {\exp\left(s(q_i,p_i)/\tau\right)+\sum_{n \in \mathcal{N}_i}\exp\left(s(q_i,n)/\tau\right)}.
 \end{equation}
-雖然每個相似度分數是逐對計算，但這個損失會把 1 個 positive 與 15 個 negatives 一起放進同一個 softmax 中共同正規化，因此本文的 dual encoder 對比式訓練在性質上更接近 listwise，而不是傳統只比較單一正負對的 pairwise 排序。
+雖然每個相似度分數是逐對計算，但這個損失會把 1 個 positive 與 15 個 negatives 一起放進同一個 softmax 中共同正規化，因此本文的 dual encoder 對比式訓練在性質上更接近 listwise，優化同一候選集合內的相對排序。
 
 早期實驗依照類似 THUIR 的做法，先用 BM25 top-100 建立 hard-negative pool，再於每個訓練步驟抽取 15 篇負樣本。這個設計實作簡單，但負樣本難度固定，且完全由 lexical ranking 定義。
 
@@ -54,7 +54,7 @@
 {\sum_{m \in \mathcal{C}_i}\exp\left(\alpha s_e(q_i,m)\right)},
 \quad n \in \mathcal{C}_i,
 \end{equation}
-其中 $s_e$ 為當前 epoch 的相似度分數，$\alpha$ 控制分佈尖銳度。本文實作中 \texttt{sampling\_temperature=1.0}，因此 $\alpha=1$。這讓負樣本難度會隨模型狀態同步更新，而不是永遠停留在 BM25 所定義的 lexical 相似層次。
+其中 $s_e$ 為當前 epoch 的相似度分數，$\alpha$ 控制分佈尖銳度。本文實作中 \texttt{sampling\_temperature=1.0}，因此 $\alpha=1$。這讓負樣本難度會隨模型狀態同步更新，避免固定在 BM25 所定義的 lexical 相似層次。
 
 \subsection{法律領域繼續預訓練}
 
@@ -74,4 +74,4 @@
 
 \subsection{Post-processing}
 
-在 LTR 輸出 query-wise reranked candidates 後，本文再加入兩類 post-processing。第一類是 common legal filters，包括 query-specific 年份範圍過濾與自我文件移除；其中自我文件移除僅排除 \texttt{candidate\_id=query\_id} 的同一篇判決書。第二類是 cut-off 搜尋：系統不一定固定保留前 5 名，而是於 validation 上以 grid search 比較三種策略。 \texttt{fixed\_topk} 固定保留前 $k$ 名；\texttt{largest\_gap\_cutoff} 在前 $N$ 名中尋找最大分數落差作為截斷點；\texttt{ratio\_cutoff} 則保留分數高於第一名一定比例的候選。各策略的最佳參數與結果見第~7 節。
+在 LTR 輸出 query-wise reranked candidates 後，本文再加入兩類 post-processing。第一類是 common legal filters，包括候選庫範圍根據每個 query 判決書年份調整，以及自我文件移除；其中自我文件移除僅排除 \texttt{candidate\_id=query\_id} 的同一篇判決書。第二類是 cut-off 搜尋：系統於 validation 上以 grid search 比較三種策略。 \texttt{fixed\_topk} 固定保留前 $k$ 名，$k$ 是每個 query 最多輸出的候選件數。\texttt{ratio\_cutoff} 以第一名分數為基準，保留分數不低於 $p$ 倍第一名分數的候選，並用 $l$ 與 $h$ 控制每個 query 至少與至多保留的件數。\texttt{largest\_gap\_cutoff} 只檢查前 $N$ 名，在相鄰分數落差最大的地方截斷；\texttt{buffer} 代表在落差點後額外多保留幾件，$l$ 與 $h$ 同樣控制最少與最多保留件數。各策略的最佳參數與結果見第~7 節。
