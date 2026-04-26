@@ -52,6 +52,54 @@
 \clearpage
 
 \refstepcounter{section}
+\section*{Appendix \thesection. Learning-to-Rank Feature Details}
+\label{app:ltr-features}
+\setcounter{table}{0}
+
+\begin{center}
+  \scriptsize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lp{0.76\textwidth}@{}}
+    \toprule
+    Feature Name & Description \\
+    \midrule
+    \texttt{bm25\_score} & BM25 lexical score between query and candidate. \\
+    \texttt{qld\_score} & Query likelihood score. \\
+    \texttt{bm25\_ngram\_score} & BM25 score from an n-gram / phrase index. \\
+    \texttt{dense\_score} & Dense retrieval similarity from the dual encoder. \\
+    \texttt{bm25\_rank} & Candidate rank under BM25. \\
+    \texttt{dense\_rank} & Candidate rank under dense retrieval. \\
+    \texttt{query\_length} & Lexical token count of the query. \\
+    \texttt{doc\_length} & Lexical token count of the candidate. \\
+    \texttt{len\_ratio} & \texttt{query\_length / doc\_length}. \\
+    \texttt{len\_diff} & \texttt{|query\_length - doc\_length|}. \\
+    \texttt{query\_citation\_num} & Number of \texttt{CITATION\_SUPPRESSED} markers in the query. \\
+    \texttt{query\_reference\_num} & Number of \texttt{REFERENCE\_SUPPRESSED} markers in the query. \\
+    \texttt{query\_fragment\_num} & Number of \texttt{FRAGMENT\_SUPPRESSED} markers in the query. \\
+    \texttt{doc\_citation\_num} & Number of \texttt{CITATION\_SUPPRESSED} markers in the candidate. \\
+    \texttt{doc\_reference\_num} & Number of \texttt{REFERENCE\_SUPPRESSED} markers in the candidate. \\
+    \texttt{doc\_fragment\_num} & Number of \texttt{FRAGMENT\_SUPPRESSED} markers in the candidate. \\
+    \texttt{query\_citation\_ratio} & Query citation placeholders divided by query length. \\
+    \texttt{query\_reference\_ratio} & Query reference placeholders divided by query length. \\
+    \texttt{query\_fragment\_ratio} & Query fragment placeholders divided by query length. \\
+    \texttt{doc\_citation\_ratio} & Candidate citation placeholders divided by candidate length. \\
+    \texttt{doc\_reference\_ratio} & Candidate reference placeholders divided by candidate length. \\
+    \texttt{doc\_fragment\_ratio} & Candidate fragment placeholders divided by candidate length. \\
+    \texttt{query\_year} & Extracted year of the query case. \\
+    \texttt{doc\_year} & Extracted year of the candidate case. \\
+    \texttt{year\_diff} & \texttt{query\_year - doc\_year}; set to 0 when the year is unknown. \\
+    \texttt{chunk\_sim\_max} & Maximum similarity among aggregated embeddings of 1--3 query and candidate chunks. \\
+    \texttt{chunk\_sim\_mean} & Mean similarity among aggregated embeddings of 1--3 query and candidate chunks. \\
+    \texttt{chunk\_sim\_top2\_mean} & Mean of the top two similarities among aggregated embeddings of 1--3 query and candidate chunks. \\
+    \bottomrule
+  \end{tabular}
+  \captionof{table}{All 28 features used in learning to rank.}
+  \label{tab:ltr-features}
+\end{center}
+
+\clearpage
+
+\refstepcounter{section}
 \section*{Appendix \thesection. Official Team Ranking}
 \label{app:official-ranking}
 \setcounter{table}{0}

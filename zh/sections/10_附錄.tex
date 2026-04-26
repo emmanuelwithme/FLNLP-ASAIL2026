@@ -52,6 +52,54 @@
 \clearpage
 
 \refstepcounter{section}
+\section*{Appendix \thesection. Learning-to-Rank Feature Details}
+\label{app:ltr-features}
+\setcounter{table}{0}
+
+\begin{center}
+  \scriptsize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lp{0.76\textwidth}@{}}
+    \toprule
+    Feature Name & Description \\
+    \midrule
+    \texttt{bm25\_score} & BM25 對 query 與 candidate 的 lexical 分數。 \\
+    \texttt{qld\_score} & Query likelihood 分數。 \\
+    \texttt{bm25\_ngram\_score} & n-gram/片語索引的 BM25 分數。 \\
+    \texttt{dense\_score} & dual encoder 的 dense retrieval 相似度分數。 \\
+    \texttt{bm25\_rank} & candidate 在 BM25 排序中的名次。 \\
+    \texttt{dense\_rank} & candidate 在 dense retrieval 排序中的名次。 \\
+    \texttt{query\_length} & query 的 lexical token 數。 \\
+    \texttt{doc\_length} & candidate 的 lexical token 數。 \\
+    \texttt{len\_ratio} & \texttt{query\_length / doc\_length}。 \\
+    \texttt{len\_diff} & \texttt{|query\_length - doc\_length|}。 \\
+    \texttt{query\_citation\_num} & query 中 \texttt{CITATION\_SUPPRESSED} 的數量。 \\
+    \texttt{query\_reference\_num} & query 中 \texttt{REFERENCE\_SUPPRESSED} 的數量。 \\
+    \texttt{query\_fragment\_num} & query 中 \texttt{FRAGMENT\_SUPPRESSED} 的數量。 \\
+    \texttt{doc\_citation\_num} & candidate 中 \texttt{CITATION\_SUPPRESSED} 的數量。 \\
+    \texttt{doc\_reference\_num} & candidate 中 \texttt{REFERENCE\_SUPPRESSED} 的數量。 \\
+    \texttt{doc\_fragment\_num} & candidate 中 \texttt{FRAGMENT\_SUPPRESSED} 的數量。 \\
+    \texttt{query\_citation\_ratio} & query citation placeholders 除以 query 長度。 \\
+    \texttt{query\_reference\_ratio} & query reference placeholders 除以 query 長度。 \\
+    \texttt{query\_fragment\_ratio} & query fragment placeholders 除以 query 長度。 \\
+    \texttt{doc\_citation\_ratio} & candidate citation placeholders 除以 candidate 長度。 \\
+    \texttt{doc\_reference\_ratio} & candidate reference placeholders 除以 candidate 長度。 \\
+    \texttt{doc\_fragment\_ratio} & candidate fragment placeholders 除以 candidate 長度。 \\
+    \texttt{query\_year} & 從 query 判決書抽取的年份。 \\
+    \texttt{doc\_year} & 從 candidate 判決書抽取的年份。 \\
+    \texttt{year\_diff} & \texttt{query\_year - doc\_year}；未知年份時設為 0。 \\
+    \texttt{chunk\_sim\_max} & query 與 candidate 的 1--3 個 chunks 聚合 embeddings 間最大相似度。 \\
+    \texttt{chunk\_sim\_mean} & query 與 candidate 的 1--3 個 chunks 聚合 embeddings 間平均相似度。 \\
+    \texttt{chunk\_sim\_top2\_mean} & query 與 candidate chunk 相似度中最高兩個值的平均。 \\
+    \bottomrule
+  \end{tabular}
+  \captionof{table}{Learning to rank 使用的全部 28 個特徵。}
+  \label{tab:ltr-features}
+\end{center}
+
+\clearpage
+
+\refstepcounter{section}
 \section*{Appendix \thesection. Official Team Ranking}
 \label{app:official-ranking}
 \setcounter{table}{0}

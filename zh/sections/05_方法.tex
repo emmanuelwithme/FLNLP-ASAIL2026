@@ -1,77 +1,75 @@
 \section{方法}
 
-本節依最終系統說明：基線模型、長文本 encoder、對比式 supervised fine-tuning、動態負樣本選取、法律領域繼續預訓練、scope filtering、learning-to-rank，以及 post-processing。下文沿用 DAPT、SFT 與 LTR 三個縮寫。
-
-圖~\ref{fig:task1-system-pipeline} 先總覽本文最終採用的 Task~1 系統流程，區分訓練/驗證前處理、模型訓練，以及測試階段的預測與輸出。
+本節說明最終系統：基線模型、長文本 encoder、對比式 SFT、動態負樣本、DAPT、scope filtering、LTR 與 post-processing。圖~\ref{fig:task1-system-pipeline} 總覽 train/valid 前處理資產、動態負樣本訓練迴圈，以及 test-time scoring 與輸出流程。
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{../shared/figures/task1_system_pipeline_zh.pdf}
-  \caption{本文最終使用的 Task~1 系統流程總覽。圖中整理了訓練/驗證前處理資產、包含動態負樣本選取的訓練迴圈，以及測試階段結合 lexical 打分、dense 打分、LightGBM 重排與最後 post-processing 的完整路徑。}
+  \caption{最終 Task~1 系統流程，包含訓練/驗證前處理、動態負樣本訓練、lexical 與 dense scoring、LightGBM reranking，以及測試階段 post-processing。}
   \label{fig:task1-system-pipeline}
 \end{figure}
 
 \subsection{BM25 與 SAILER 基線}
 
-我們保留 BM25 與 SAILER 作為主要基線。BM25 代表 lexical retrieval 的強基線；SAILER 則對應 THUIR@COLIEE 2023 提出的 legal encoder \cite{li2023thuir}。在本文中，SAILER 直接使用既有模型進行嵌入與相似度計算\footnote{\url{https://huggingface.co/CSHaitao/SAILER_en_finetune}}。這個設定其實對 SAILER 偏有利，因為其公開 fine-tuning 模型很可能已經看過與本文 valid split 重疊、或至少高度相近的資料分布。
+我們保留 BM25 與 SAILER 作為基線。BM25 是強 lexical retrieval baseline；SAILER 對應 THUIR@COLIEE 2023 的 legal encoder \cite{li2023thuir}。本文直接使用公開 SAILER 模型進行嵌入與相似度計算\footnote{\url{https://huggingface.co/CSHaitao/SAILER_en_finetune}}；它是在 COLIEE 2023 上 fine-tune，不是由本文用 COLIEE 2026 做 SFT，但 COLIEE 系列資料分布可能相近或部分重疊。
 
-本文的 lexical features 主要來自 BM25 與 query likelihood model（QLD）。對 query $q$ 與文件 $d$，BM25 分數為 \cite{robertson2009bm25}
+lexical features 主要來自 BM25 與 Dirichlet smoothing 的 query likelihood（QLD）。對 query $q$ 與文件 $d$，BM25 為 \cite{robertson2009bm25}
 \begin{equation}
 \mathrm{BM25}(q,d)=\sum_{t \in q}\mathrm{IDF}(t)\cdot
 \frac{f(t,d)(k_1+1)}{f(t,d)+k_1\left(1-b+b\frac{|d|}{\mathrm{avgdl}}\right)},
 \end{equation}
-其中 $f(t,d)$ 為詞項 $t$ 在文件中的出現次數，$|d|$ 為文件長度，$\mathrm{avgdl}$ 為語料平均文件長度。QLD 採用 Dirichlet smoothing：
+其中 $f(t,d)$ 為詞頻次數，$|d|$ 為文件長度，$\mathrm{avgdl}$ 為平均文件長度；$k_1$ 控制詞頻飽和程度，$b$ 控制文件長度正規化強度。Dirichlet smoothing 的 QLD 為 \cite{zhai2008statistical}
 \begin{equation}
 \mathrm{QLD}(q,d)=\sum_{t \in q} c(t,q)\log \frac{c(t,d)+\mu p(t \mid C)}{|d|+\mu},
 \end{equation}
-其中 $c(t,q)$ 與 $c(t,d)$ 為 query 與文件中的詞項次數，$p(t \mid C)$ 為集合語言模型。
+其中 $c(t,q)$ 與 $c(t,d)$ 為詞頻次數，$p(t \mid C)$ 是由整個語料估計的 collection language model，$\mu$ 則是 Dirichlet smoothing 參數，用來控制多少全語料 pseudo-count 會被混入文件語言模型。
 
 \subsection{ModernBERT 長文本編碼}
 
-為檢驗長文本截斷是否為主要瓶頸，我們採用 Answer.AI 釋出的 ModernBERT-base \cite{warner2024modernbert}\footnote{\url{https://huggingface.co/answerdotai/ModernBERT-base}} 作為基礎 encoder。ModernBERT 原生支援 8192 tokens，理論上比 SAILER 更適合處理長篇判決書；但若在對比式訓練時同時輸入 1 篇 query、1 篇 positive 與 15 篇 negatives，等同於單一步驟要編碼 17 篇長文，在單張 RTX 4080 SUPER 16GB 上會直接發生記憶體不足。因此，本文正式實驗採用 4096 tokens。
+為檢驗截斷是否為主要瓶頸，我們使用 Answer.AI 的 ModernBERT-base\footnote{\url{https://huggingface.co/answerdotai/ModernBERT-base}} encoder，其原生支援 8192 tokens \cite{warner2024modernbert}。然而在對比式訓練中，一個 step 需同時編碼 1 篇 query、1 篇 positive 與 15 篇 negatives，也就是 17 篇長判決書。在單張 RTX 4080 SUPER 16GB 上，穩定訓練 8192-token 版本並不實際，因此正式實驗採用 4096 tokens。
 
-對於每篇判決書，我們使用 encoder 開頭的 `[CLS]` 向量表示作為 dense retrieval 嵌入，並在實作中再經 projector 與 L2 normalization；本文所有 dense 排名皆以 cosine similarity 計算。
+每篇判決書以 encoder 開頭的 `[CLS]` 向量，經過一層 projector 與 L2 normalization 作為 dense representation；dense ranking 使用 cosine similarity。
 
 \subsection{對比式 SFT 與靜態 Hard Negatives}
 
-我們將法律判決檢索建模為 query--positive--negative 的對比式學習問題。每個對比式樣本包含 1 篇 query case、1 篇 noticed case 與 15 篇負樣本。設第 $i$ 個樣本的 query 為 $q_i$、正樣本為 $p_i$、負樣本集合為 $\mathcal{N}_i$、相似度函數為 $s(\cdot,\cdot)$、溫度為 $\tau$，則其對比式 SFT 損失為
+我們將法律判決檢索建模為 query--positive--negative 對比式學習。每個樣本包含 1 篇 query、1 篇 noticed case 與 15 篇負樣本。設 query 為 $q_i$、positive 為 $p_i$、負樣本集合為 $\mathcal{N}_i$、相似度函數為 $s(\cdot,\cdot)$、溫度為 $\tau$，SFT 損失為
 \begin{equation}
 \mathcal{L}_i=
 -\log
 \frac{\exp\left(s(q_i,p_i)/\tau\right)}
 {\exp\left(s(q_i,p_i)/\tau\right)+\sum_{n \in \mathcal{N}_i}\exp\left(s(q_i,n)/\tau\right)}.
 \end{equation}
-雖然每個相似度分數是逐對計算，但這個損失會把 1 個 positive 與 15 個 negatives 一起放進同一個 softmax 中共同正規化，因此本文的 dual encoder 對比式訓練在性質上更接近 listwise，優化同一候選集合內的相對排序。
+雖然每個相似度分數是逐對計算，但此損失將 1 個 positive 與 15 個 negatives 放入同一個 softmax 共同正規化。因此 dual encoder 訓練不是 classical listwise LTR objective，而是每個 sampled candidate set 內的 listwise-style：它會優化每次更新中候選集合內的相對排序。
 
-早期實驗依照類似 THUIR 的做法，先用 BM25 top-100 建立 hard-negative pool，再於每個訓練步驟抽取 15 篇負樣本。這個設計實作簡單，但負樣本難度固定，且完全由 lexical ranking 定義。
+早期實驗依照 THUIR 類似流程，先建立 BM25 top-100 hard-negative pool，再於每個訓練 step 抽取 15 篇負樣本。這個設計實作簡單，但負樣本難度固定，且完全由 lexical rank 定義，所以訓練效果不太好。
 
 \subsection{動態負樣本選取}
 
-本文最重要的方法改動，是將靜態 hard negatives 改為動態負樣本選取。在每個 epoch 開始時，先用當前模型計算 query 與 candidate 的相似度，再依據分數決定負樣本被抽中的機率；分數愈高，代表模型愈容易與其混淆，該文件就愈可能被視為 hard negative。若第 $e$ 個 epoch 中 query $q_i$ 的候選負樣本池為 $\mathcal{C}_i$，則抽樣機率為
+本文的關鍵改動是動態負樣本。每個 epoch 開始時，先以當前模型計算 query--candidate 相似度，再將分數轉成抽樣機率；分數越高，代表目前模型越容易混淆，該文件就越常成為 hard negative。若第 $e$ 個 epoch 中 $q_i$ 的負樣本池為 $\mathcal{C}_i$，抽樣機率為
 \begin{equation}
 \pi_e(n \mid q_i)=
 \frac{\exp\left(\alpha s_e(q_i,n)\right)}
 {\sum_{m \in \mathcal{C}_i}\exp\left(\alpha s_e(q_i,m)\right)},
 \quad n \in \mathcal{C}_i,
 \end{equation}
-其中 $s_e$ 為當前 epoch 的相似度分數，$\alpha$ 控制分佈尖銳度。本文實作中 \texttt{sampling\_temperature=1.0}，因此 $\alpha=1$。這讓負樣本難度會隨模型狀態同步更新，避免固定在 BM25 所定義的 lexical 相似層次。
+其中 $s_e$ 為當前相似度分數，$\alpha$ 控制分佈尖銳度；$\alpha$ 越大，抽樣越集中在最高分負樣本，$\alpha$ 越小則分佈越平坦。本文實作中 \texttt{sampling\_temperature=1.0}，因此 $\alpha=1$。如此可讓負樣本難度隨模型狀態更新，不固定於 BM25 定義的 lexical 相似層次。
 
 \subsection{法律領域繼續預訓練}
 
-除了 task-specific SFT 之外，我們也先在美國判決書語料上對 ModernBERT 進行 DAPT。這個階段使用 Common Pile CaseLaw Access Project subset，讓 encoder 先適應法律文本中的長句、引文格式與程序語言。受限於目前 GPU 條件，這個 DAPT 階段約訓練 60 小時，仍只覆蓋 0.384 epoch，因此本文將它視為「仍未訓練飽和」但有幫助的法律領域適應步驟。
+除了 task-specific SFT，我們也在 Common Pile CaseLaw Access Project 語料上做 DAPT，使 encoder 適應法律文本中的長句、引文格式與程序語言。受限於目前 GPU 條件，此階段有幫助但尚未飽和，只覆蓋 0.384 epoch，也就是總共 673 萬篇中約涵蓋 258 萬篇判決書。
 
 \subsection{年份範圍約束與 scope filtering}
 
-本文在資料建構與最終推論兩個階段都使用 year-based scope filtering。法律判決在引用既有案例時，只會引用過去已存在的判例，而不會引用未來判決。因此，對每個 query，我們先抽取其判決年份，再只讓法律上合理的舊案進入負樣本候選池與最終推論候選集合。需要強調的是，目前實作不會因 scope 規則而刪除 gold positives；若某個 noticed case 因規則式年份抽取而落在 scope 外，它仍會保留為正樣本。
+本文在訓練與推論都使用 year-based scope filtering。法律判決只能引用過去已存在的案例，因此我們先為每個 query 抽取判決年份，再將 negatives/candidates 限制為法律上合理的舊案。目前實作不會因 scope 規則刪除 gold positives；若某 noticed case 因規則式年份抽取而落在 heuristic scope 外，仍保留為正樣本。
 
-在訓練時，scope filtering 能避免把未來判決混入負樣本；在推論時，我們先離線建立 query 專屬的候選範圍索引，使每個 query 只需對自身 scope 中的候選計分，而不必與全庫逐一比較，因此同時改善訓練訊號品質與計算效率。本文共用的 scope index 採用「candidate year 不晚於 query year + 1」的規則，以吸收年份抽取噪音。
+推論時，離線 \texttt{query\_candidate\_scope} index 讓每個 query 只需對自身 scope 中的 candidates 計分，不必與全庫逐一比較。共用規則為 \texttt{candidate\_year <= query\_year + 1}，以一年緩衝吸收年份抽取噪音。
 
 \subsection{Learning-to-Rank (LTR)}
 
-延續 THUIR 在 WSDM Cup 2023、網頁搜尋排序與 NTCIR-16 WWW-4 任務上的融合思路 \cite{chen2023wsdmcup,li2023websearch,yang2023ntcir}，本文將 dense 與 lexical 訊號整合為最終排序分數。對每個 query--candidate pair，我們建立 28 個數值特徵，可概分為七類：lexical scores、dense scores、rank positions、長度統計、placeholder 統計、年份差，以及 1--3 個 chunks 聚合 embeddings 的相似度；\texttt{query\_id} 與 \texttt{candidate\_id} 僅作為識別欄，不會進入 ranker 訓練。
+延續 THUIR 在 WSDM Cup 2023、網頁搜尋排序與 NTCIR-16 WWW-4 任務上的 learning-to-rank 融合思路 \cite{chen2023wsdmcup,li2023websearch,yang2023ntcir}，本文以最終 ranker 整合 dense 與 lexical 訊號。每個 query--candidate pair 有 28 個數值特徵，涵蓋 lexical、dense、rank、length、placeholder、year 與 chunk aggregation 七類；\texttt{query\_id} 與 \texttt{candidate\_id} 僅為識別欄，不進入 ranker 訓練。
 
-排序模型採用 LightGBM 的 \texttt{LGBMRanker}，其訓練目標為 \texttt{lambdarank}，評估指標為 \texttt{ndcg}。模型會在 validation 上做 early stopping，並以 validation 表現最佳的 ranker 對 test set 推論。
+排序模型採用 LightGBM \texttt{LGBMRanker}，訓練目標為 \texttt{lambdarank}，評估指標為 \texttt{ndcg}。LambdaRank 以文件對交換產生 pairwise gradients，但會依每次交換對 NDCG 的影響調整權重，因此訓練會優先修正更影響最終排序的錯誤。模型會在 validation 上做 early stopping，並以 validation 表現最佳的 ranker 對 test set 推論。
 
 \subsection{Post-processing}
 
-在 LTR 輸出 query-wise reranked candidates 後，本文再加入兩類 post-processing。第一類是 common legal filters，包括候選庫範圍根據每個 query 判決書年份調整，以及自我文件移除；其中自我文件移除僅排除 \texttt{candidate\_id=query\_id} 的同一篇判決書。第二類是 cut-off 搜尋：系統於 validation 上以 grid search 比較三種策略。 \texttt{fixed\_topk} 固定保留前 $k$ 名，$k$ 是每個 query 最多輸出的候選件數。\texttt{ratio\_cutoff} 以第一名分數為基準，保留分數不低於 $p$ 倍第一名分數的候選，並用 $l$ 與 $h$ 控制每個 query 至少與至多保留的件數。\texttt{largest\_gap\_cutoff} 只檢查前 $N$ 名，在相鄰分數落差最大的地方截斷；\texttt{buffer} 代表在落差點後額外多保留幾件，$l$ 與 $h$ 同樣控制最少與最多保留件數。各策略的最佳參數與結果見第~7 節。
+LTR reranking 後，common filters 會套用 candidate scope，並只移除 \texttt{candidate\_id=query\_id} 的自我文件。cut-off search 在 validation 比較三種策略。\texttt{fixed\_topk} 固定保留前 $k$ 名，$k$ 是每個 query 最多輸出的候選件數。\texttt{ratio\_cutoff} 以第一名分數為基準，保留分數不低於 $p$ 倍第一名分數的候選，並以 $l,h$ 控制最少與最多保留件數。\texttt{largest\_gap\_cutoff} 檢查前 $N$ 名，在相鄰分數落差最大處截斷；\texttt{buffer} 代表在落差點後額外多保留幾件，$l,h$ 同樣控制輸出件數。第~7 節報告最佳參數。

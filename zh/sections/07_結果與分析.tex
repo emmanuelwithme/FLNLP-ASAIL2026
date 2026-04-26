@@ -2,7 +2,7 @@
 
 \subsection{整篇判決書 Query 與引用上下文 Query 的比較}
 
-表~\ref{tab:query-ablation} 比較了 2026 valid 上兩種 query 視角：整篇判決書 query 與引用上下文 query。兩個模型都得到相同結論：使用整篇判決書作為 query 明顯較佳。對 SAILER 而言，F1@5 由 0.1213 降至 0.1022；對 ModernBERT DAPT+SFT 而言，則由 0.1650 降至 0.1038。SAILER 也呈現同方向下降，這點很重要，因為它說明這個現象不只出現在 ModernBERT。另一方面，這個比較本身也是保守的：引用上下文視角平均明顯更短；512 僅是以 NLTK word tokenizer 判斷是否過短並觸發補長的門檻。
+表~\ref{tab:query-ablation} 比較 2026 valid 上兩種 query 視角：整篇判決書 query 與引用上下文 query。兩個模型都得到相同結論：整篇判決書作為 query 明顯較佳。對 SAILER 而言，F1@5 由 0.1213 降至 0.1022；對 ModernBERT DAPT+SFT 而言，則由 0.1650 降至 0.1038。SAILER 也同方向下降，表示此現象不只出現在 ModernBERT。
 
 \begin{table}[t]
   \centering
@@ -15,13 +15,13 @@
     ModernBERT fp16 & 0.1650 & 0.1038 \\
     \bottomrule
   \end{tabular}
-  \caption{COLIEE 2026 valid top-5 micro-F1。整篇判決書 query = 清理後全文；引用上下文 query = 以引用上下文為核心、必要時以前文補長的版本。候選文件一律固定為整篇判決書視角。}
+  \caption{COLIEE 2026 valid top-5 micro-F1。整篇判決書 query = 清理後全文；引用上下文 query = 以引用上下文為核心、必要時以前文補長的版本。候選文件一律使用整篇判決書視角。}
   \label{tab:query-ablation}
 \end{table}
 
 \subsection{COLIEE 2026 valid 與 train 的主要模型比較}
 
-表~\ref{tab:main-results-valid} 與表~\ref{tab:main-results-train} 分別整理 2026 valid 與 2026 train 在 cosine similarity 下的主要結果。先看 valid，可得到三點結論。第一，單靠 DAPT 並不足以取代 task-specific supervision；我們在 2025 探索階段觀察到的 DAPT-only no-SFT 結果也只有 0.0116 的 F1@5。第二，SFT 已能讓 ModernBERT 超越 BM25 與 SAILER，valid F1@5 來到 0.1573。第三，在 SFT 之上再加入 DAPT 與 scope-filtered 訓練資料後，valid F1@5 進一步提升到 0.1650。再看 train，ModernBERT + SFT 為 0.2262，而 ModernBERT + DAPT + SFT 提升到 0.3842，說明 DAPT 已明顯提升擬合能力，只是 0.384 epoch 的 continued pretraining 尚未完全轉化成 valid 收益。
+表~\ref{tab:main-results-valid} 與表~\ref{tab:main-results-train} 整理 2026 valid 與 train 在 cosine similarity 下的主要結果。先看 valid，可得到三點結論。第一，單靠 DAPT 不足以取代 task-specific supervision；2025 探索階段觀察到的 DAPT-only no-SFT 只有 0.0116 F1@5（COLIEE 2025 探索結果，未列於表中）。第二，SFT 已能讓 ModernBERT 超越 BM25 與 SAILER，valid F1@5 來到 0.1573。第三，在 SFT 之上再加入 DAPT 與 scope-filtered 訓練資料後，valid F1@5 進一步提升到 0.1650。再看 train，ModernBERT + SFT 為 0.2262，而 ModernBERT + DAPT + SFT 提升到 0.3842，說明 DAPT 已明顯提升擬合能力，只是 0.384 epoch 的 continued pretraining 尚未完全轉化成 valid 收益。
 
 \begin{table}[t]
   \centering
@@ -63,9 +63,9 @@
 
 \subsection{動態負樣本與年份範圍約束}
 
-依照類似 THUIR 的流程，若先以 BM25 top-100 建立 hard-negative pool，再在每次更新時抽取 15 篇負樣本，模型在 COLIEE 2025 valid 上只得到約 0.00515 的 F1，幾乎等於 random guess 的 0.00451。這說明法律判決檢索中的 negative difficulty 不能只由 lexical rank 定義；真正讓模型開始收斂的關鍵，是改用每個 epoch 依當前模型分數動態抽樣的 hard negatives。當負樣本選取改動後，探索階段的 2025 valid F1 立即提升到 0.12834。
+依照類似 THUIR 的流程，若先以 BM25 top-100 建立 hard-negative pool，再在每次更新抽取 15 篇負樣本，模型在 COLIEE 2025 valid 上只得到約 0.00515 F1，幾乎等於 random guessing 的 0.00451。這表示法律判決檢索中的 negative difficulty 不能只由 lexical rank 定義；真正讓模型開始收斂的關鍵，是改用每個 epoch 依當前模型分數動態抽樣的 hard negatives。改動後，探索階段 2025 valid F1 提升到 0.12834。
 
-scope filtering 則提供另一層穩定性。它的法律直覺很直接：法官不可能引用未來判決，因此未來案件不應混入負樣本與候選集合。在 COLIEE 2025 valid 上，單純把 ModernBERT fp16 SFT 的訓練資料加上年份範圍約束，F1@5 便由 0.11931 提升到 0.12189。雖然增幅不大，但方向穩定，也與法律引用的時間順序一致。
+scope filtering 則提供另一層穩定性。它的法律直覺很直接：法官不可能引用未來判決，因此未來案件不應混入負樣本與候選集合。在 COLIEE 2025 valid 上，單純把 4096-token ModernBERT fp16 SFT 的訓練資料加上年份範圍約束，F1@5 便由 0.11931 提升到 0.12189。雖然增幅不大，但方向穩定，也與法律引用的時間順序一致。
 
 \begin{table}[t]
   \centering
@@ -82,7 +82,7 @@ scope filtering 則提供另一層穩定性。它的法律直覺很直接：法�
   \label{tab:scopefilter-effect}
 \end{table}
 
-對年份範圍約束的事後稽核顯示，早期 train/valid shared scope 是由清理後的整篇判決書文本抽年份建立；較理想的做法應使用原始判決書。兩者與 raw-based scope 的差異有限：對 2,001 個 train/valid queries 而言，global Jaccard overlap（交集除以聯集）為 0.9447、平均 per-query Jaccard 為 0.9291，這個以清理後全文建立的 scope 平均仍覆蓋 97.86\% 的 raw-based 候選。test 的 legacy scope 與 raw-based scope 也高度重疊，而最終 official submission 已改用 raw year scope。
+對年份範圍約束的事後稽核顯示，早期 train/valid shared scope 是由清理後的整篇判決書文本抽年份建立；較理想的做法應使用原始判決書。兩者與 raw-based scope 的差異有限：對 2,001 個 train/valid queries 而言，global Jaccard overlap（交集除以聯集）為 0.9447、平均 per-query Jaccard 為 0.9291，這個以清理後全文建立的 scope 平均仍覆蓋 97.86\% 的 raw-based 候選。test legacy scope 與 raw-based scope 也高度重疊，而最終 official submission 已改用 raw year scope。
 
 \begin{table}[t]
   \centering
@@ -99,53 +99,11 @@ scope filtering 則提供另一層穩定性。它的法律直覺很直接：法�
   \label{tab:scope-overlap}
 \end{table}
 
-另一個必須澄清的程式事實是：目前的 scope 不會刪除 gold positives。它只限制 similarity scoring 與負樣本候選池，而正樣本仍直接沿用官方標註。實際稽核目前的 contrastive JSON 後可見，在 2026 train 與 valid 中，仍分別有 256/6,595（3.88\%）與 81/1,654（4.90\%）筆 positive 樣本落在 heuristic year scope 外但被保留進訓練。這樣做是刻意的，因為年份抽取仍是規則式近似；若直接用 scope 篩掉 positives，反而可能誤刪真正的 noticed cases。
+另一個必須澄清的程式事實是：目前 scope 不會刪除 gold positives。它只限制 similarity scoring 與負樣本候選池，而正樣本仍直接沿用官方標註。實際稽核目前的 contrastive JSON 後可見，在 2026 train 與 valid 中，仍分別有 256/6,595（3.88\%）與 81/1,654（4.90\%）筆 positive 樣本落在 heuristic year scope 外但被保留進訓練。這樣做是刻意的，因為年份抽取仍是規則式近似；若直接用 scope 篩掉 positives，反而可能誤刪真正的 noticed cases。
 
 \subsection{Learning-to-Rank 與 Post-processing}
 
-learning-to-rank 在本文中把法律檢索中有意義的訊號結構化後交給 LightGBM 學習。表~\ref{tab:ltr-features} 列出目前使用的全部 28 個特徵，涵蓋 lexical、dense、rank position、長度、placeholder、年份與 chunk aggregation 七類訊號；\texttt{query\_id} 與 \texttt{candidate\_id} 僅作識別欄，不進入訓練。這些特徵的設計重點，是讓 LTR 同時看到全文檢索分數與法律文本的結構訊號。
-
-\begin{table}[t]
-  \centering
-  \scriptsize
-  \setlength{\tabcolsep}{4pt}
-  \begin{tabular}{@{}lp{0.76\textwidth}@{}}
-    \toprule
-    Feature Name & Description \\
-    \midrule
-    \texttt{bm25\_score} & BM25 對 query 與 candidate 的 lexical 分數。 \\
-    \texttt{qld\_score} & Query likelihood model 的分數。 \\
-    \texttt{bm25\_ngram\_score} & 使用 n-gram/片語索引計算的 BM25 分數。 \\
-    \texttt{dense\_score} & dual encoder 的 dense retrieval 相似度分數。 \\
-    \texttt{bm25\_rank} & candidate 在 BM25 排序中的名次。 \\
-    \texttt{dense\_rank} & candidate 在 dense retrieval 排序中的名次。 \\
-    \texttt{query\_length} & query 的 lexical token 數。 \\
-    \texttt{doc\_length} & candidate 的 lexical token 數。 \\
-    \texttt{len\_ratio} & \texttt{query\_length / doc\_length}。 \\
-    \texttt{len\_diff} & \texttt{|query\_length - doc\_length|}。 \\
-    \texttt{query\_citation\_num} & query 中 \texttt{CITATION\_SUPPRESSED} 的數量。 \\
-    \texttt{query\_reference\_num} & query 中 \texttt{REFERENCE\_SUPPRESSED} 的數量。 \\
-    \texttt{query\_fragment\_num} & query 中 \texttt{FRAGMENT\_SUPPRESSED} 的數量。 \\
-    \texttt{doc\_citation\_num} & candidate 中 \texttt{CITATION\_SUPPRESSED} 的數量。 \\
-    \texttt{doc\_reference\_num} & candidate 中 \texttt{REFERENCE\_SUPPRESSED} 的數量。 \\
-    \texttt{doc\_fragment\_num} & candidate 中 \texttt{FRAGMENT\_SUPPRESSED} 的數量。 \\
-    \texttt{query\_citation\_ratio} & query 的 citation placeholder 數量除以 query 長度。 \\
-    \texttt{query\_reference\_ratio} & query 的 reference placeholder 數量除以 query 長度。 \\
-    \texttt{query\_fragment\_ratio} & query 的 fragment placeholder 數量除以 query 長度。 \\
-    \texttt{doc\_citation\_ratio} & candidate 的 citation placeholder 數量除以 candidate 長度。 \\
-    \texttt{doc\_reference\_ratio} & candidate 的 reference placeholder 數量除以 candidate 長度。 \\
-    \texttt{doc\_fragment\_ratio} & candidate 的 fragment placeholder 數量除以 candidate 長度。 \\
-    \texttt{query\_year} & 從 query 判決書抽取出的年份。 \\
-    \texttt{doc\_year} & 從 candidate 判決書抽取出的年份。 \\
-    \texttt{year\_diff} & \texttt{query\_year - doc\_year}；未知年份時設為 0。 \\
-    \texttt{chunk\_sim\_max} & query 與 candidate 的 1--3 個 chunks 間所有成對相似度中的最大值。 \\
-    \texttt{chunk\_sim\_mean} & query 與 candidate 的 1--3 個 chunks 間所有成對相似度的平均值。 \\
-    \texttt{chunk\_sim\_top2\_mean} & query 與 candidate 的 chunk 成對相似度中最高兩個值的平均。 \\
-    \bottomrule
-  \end{tabular}
-  \caption{本研究 learning-to-rank 實際使用的全部 28 個特徵。}
-  \label{tab:ltr-features}
-\end{table}
+LTR 在本文中把法律檢索中有意義的訊號結構化後交給 LightGBM 學習。它使用 28 個數值特徵，涵蓋 lexical、dense、rank、length、placeholder、year 與 chunk aggregation 七類；\texttt{query\_id} 與 \texttt{candidate\_id} 僅作識別欄。這些特徵的設計重點，是讓 LTR 同時看到全文檢索分數與法律文本的結構訊號。完整 feature list 見附錄~\ref{app:ltr-features}。
 
 cut-off search 的結果如表~\ref{tab:cutoff-strategies}。三種策略中仍以 \texttt{ratio\_cutoff} 最佳，參數為 \texttt{p=0.99, l=4, h=12}，validation F1 為 0.178258。
 
@@ -163,11 +121,11 @@ cut-off search 的結果如表~\ref{tab:cutoff-strategies}。三種策略中仍�
     \bottomrule
   \end{tabular}%
   }
-  \caption{COLIEE 2026 validation 上三種 cut-off 策略的最佳參數與績效。}
+  \caption{COLIEE 2026 validation 上的 cut-off 策略搜尋。}
   \label{tab:cutoff-strategies}
 \end{table}
 
-表~\ref{tab:ltr-pipeline-progression} 則把 ``dense retrieval $\rightarrow$ LTR $\rightarrow$ cut-off'' 寫成流程型比較。這裡最重要的訊息是：LTR 的優化目標是 LambdaRank / NDCG，raw rerank 的 top-5 因此不一定會超過 standalone dense baseline；主要收益出現在後段 cut-off search。流程表也顯示，\texttt{Filtering by trial year} 在此 validation candidate list 上不再改變 top-5 指標，因為年份範圍已在上游 LTR 候選建立階段處理；\texttt{Self-doc removal} 則把 F1 由 0.158933 小幅提升到 0.159489。就 validation 而言，\texttt{ratio\_cutoff} 仍明顯優於 \texttt{fixed\_topk} 與 \texttt{largest\_gap\_cutoff}，也是最終 official submission 採用的版本。
+表~\ref{tab:ltr-pipeline-progression} 把 ``dense retrieval $\rightarrow$ LTR $\rightarrow$ cut-off'' 寫成流程疊加績效比較。這裡最重要的訊息是：LTR 的優化目標是 LambdaRank / NDCG，raw rerank 的 top-5 因此不一定會超過 standalone dense baseline；主要收益出現在後段 cut-off search。這個流程疊加表也顯示，\texttt{Filtering by trial year} 在此 validation candidate list 上不再改變 top-5 指標，因為年份範圍已在上游 LTR 候選建立階段處理；\texttt{Self-doc removal} 則把 F1 由 0.158933 小幅提升到 0.159489。就 validation 而言，\texttt{ratio\_cutoff} 仍明顯優於 \texttt{fixed\_topk} 與 \texttt{largest\_gap\_cutoff}，也是最終 official submission 採用的版本。
 
 \begin{table}[t]
   \centering
@@ -185,11 +143,11 @@ cut-off search 的結果如表~\ref{tab:cutoff-strategies}。三種策略中仍�
     \parbox[t]{0.53\columnwidth}{or + ratio\_cutoff\\($p=0.99,\ l=4,\ h=12$)} & 0.178258 & 0.148598 & 0.222710 \\
     \bottomrule
   \end{tabular}
-  \caption{COLIEE 2026 valid 上 dense retrieval、LTR 與 post-processing 的流程型比較。}
+  \caption{COLIEE 2026 valid 上 dense retrieval、LTR 與 post-processing 的比較。}
   \label{tab:ltr-pipeline-progression}
 \end{table}
 
-若要更公平判斷 LTR 是否真的有貢獻，則不能直接拿官方 test 的 \texttt{task1\_flnlpembed} 與 \texttt{task1\_flnlpltr} 相比，因為兩者使用的 cut-off 設定不同。表~\ref{tab:ltr-contribution} 改以 2026 valid 做對照：一條是純 dense pipeline，另一條是加入 LTR 的完整 pipeline，並讓兩邊都使用各自最佳 cut-off。為了公平比較 dense-only 與 LTR，表中的 \texttt{nDCG@10} 皆以 2026 valid 的完整標註直接重算。結果顯示，LTR 單獨作為 raw top-5 reranker 並不提升 F1，但 raw \texttt{nDCG@10} 由 0.253970 上升到 0.258978；當兩邊都加上最佳 cut-off 後，LTR pipeline 的 F1 由 0.172535 再提升到 0.178258，\texttt{nDCG@10} 也由 0.222777 提升到 0.231970。這說明 LTR 的貢獻不算大，但確實存在：它主要改善前段排序品質，讓後續 cut-off 更容易截出正確集合。
+若要更公平判斷 LTR 是否真的有貢獻，不能直接拿官方 test 的 \texttt{task1\_flnlpembed} 與 \texttt{task1\_flnlpltr} 相比，因為兩者使用的 cut-off 設定不同。表~\ref{tab:ltr-contribution} 改以 2026 valid 做對照：一條是純 dense pipeline，另一條是加入 LTR 的完整 pipeline，並讓兩邊都使用各自最佳 cut-off。為了公平比較 dense-only 與 LTR，表中的 \texttt{nDCG@10} 皆以 2026 valid 的完整標註直接重算。結果顯示，LTR 單獨作為 raw top-5 reranker 並不提升 F1，但 raw \texttt{nDCG@10} 由 0.253970 上升到 0.258978；當兩邊都加上最佳 cut-off 後，LTR pipeline 的 F1 由 0.172535 再提升到 0.178258，\texttt{nDCG@10} 也由 0.222777 提升到 0.231970。這說明 LTR 的貢獻不算大，但確實存在：它主要改善前段排序品質，讓後續 cut-off 更容易截出正確集合。
 
 \begin{table}[t]
   \centering
@@ -204,12 +162,12 @@ cut-off search 的結果如表~\ref{tab:cutoff-strategies}。三種策略中仍�
     LTR + ratio\_cutoff & 0.178258 & 0.148598 & 0.222710 & 0.231970 \\
     \bottomrule
   \end{tabular}
-  \caption{2026 valid 上 dense-only 與 LTR pipeline 的公平比較。Dense-only 的最佳 cut-off 為 \texttt{largest\_gap\_cutoff}（$N=15,\ buffer=0,\ l=5,\ h=15$）；LTR 的最佳 cut-off 為 \texttt{ratio\_cutoff}（$p=0.99,\ l=4,\ h=12$）。}
+  \caption{2026 valid 上 dense-only 與 LTR pipeline 的比較。Dense-only 使用 \texttt{largest\_gap\_cutoff}（$N=15,\ buffer=0,\ l=5,\ h=15$）；LTR 使用 \texttt{ratio\_cutoff}（$p=0.99,\ l=4,\ h=12$）。}
   \label{tab:ltr-contribution}
 \end{table}
 
 \subsection{官方結果與 THUIR 節錄結果的對照}
 
-根據官方 Task~1 結果頁 \cite{coliee2026task1results}，本研究最終提交 \texttt{task1\_flnlpltr} 取得 0.2935 的 F1，優於純 dense retrieval 的 \texttt{task1\_flnlpembed}（0.2709）與純 BM25 的 \texttt{task1\_flnlpbm25}（0.2496），最終於 22 隊中排名第 7。完整的各隊官方 leaderboard 移至附錄~\ref{app:official-ranking}，保留比較資訊，同時避免正文結果段落被大型表格拉長。
+根據官方 Task~1 結果頁 \cite{coliee2026task1results}，本研究最終提交 \texttt{task1\_flnlpltr} 取得 0.2935 F1，優於純 dense retrieval 的 \texttt{task1\_flnlpembed}（0.2709）與純 BM25 的 \texttt{task1\_flnlpbm25}（0.2496），最終於 22 隊中排名第 7。完整 leaderboard 見附錄~\ref{app:official-ranking}。
 
 最後，將本文結果與表~\ref{tab:thuir-table3-excerpt} 對照，可以更清楚看出長文本能力的重要性。根據表~\ref{tab:thuir-table3-excerpt}，不限長度 BM25 的 F1 為 0.1541，而 512-token SAILER 為 0.1385，BM25 高出 0.0156。相較之下，在本文未參與訓練的 COLIEE 2026 valid 上，BM25 的 F1 為 0.1499，而 ModernBERT + DAPT + SFT 可達 0.1650，高出 BM25 0.0151；同一 split 上，SAILER 只有 0.1213，反而比 BM25 低 0.0286。這說明對法律判決檢索而言，可讀取 4096 tokens 的長文本 encoder，已明顯優於只能輸入 512 tokens 的 BERT 類模型。即使目前硬體條件只能完整覆蓋 56.11\% 的判決書長度，長文本模型仍已能超過不限長度的 lexical baseline。

@@ -2,7 +2,7 @@
 
 \subsection{Metrics}
 
-We follow the common COLIEE Task~1 protocol and compute micro-averaged F1, precision, and recall from top-5 retrieved cases, using F1 as the main metric. Let $R_k(q)$ denote the top-$k$ predictions for query $q$ and $G(q)$ the gold relevant set. Then the micro metrics are
+We follow the common COLIEE Task~1 protocol: micro-averaged top-5 F1, precision, and recall, with F1 as the main metric. Let $R_k(q)$ be the top-$k$ predictions for query $q$ and $G(q)$ the gold relevant-document set:
 \begin{equation}
 P@k=
 \frac{\sum_q |R_k(q)\cap G(q)|}
@@ -15,12 +15,12 @@ R@k=
 \begin{equation}
 F1@k=\frac{2 \cdot P@k \cdot R@k}{P@k+R@k}.
 \end{equation}
-All dense models are evaluated with cosine similarity. Dense retrieval checkpoints are selected by validation \texttt{eval\_global\_f1}; LTR models are selected by validation NDCG with early stopping.
+Dense models are evaluated with cosine similarity. Dense retrieval checkpoints are selected by validation \texttt{eval\_global\_f1}; LTR models use validation NDCG and early stopping to select the best ranker.
 
 \subsection{Models and Hyperparameters}
 
-Our best model uses ModernBERT-base as the backbone encoder, first performs DAPT on U.S. case law, and then runs contrastive SFT on COLIEE Task~1. The core setup uses a 4096-token encoder, contrastive samples of 1 query + 1 noticed case + 15 negatives, and a single NVIDIA RTX 4080 SUPER 16GB GPU. The full hyperparameter table is moved to Appendix~\ref{app:train-hparams}. Post-processing uses a broad validation-time grid search over fixed top-$k$, ratio cut-off, and largest-gap cut-off, and then applies the best strategy to the final submission.
+Our best model uses ModernBERT-base as the encoder, applies DAPT on U.S. case law, and then performs contrastive SFT on COLIEE Task~1. The core setup uses a 4096-token encoder and contrastive samples consisting of one query, one noticed case, and 15 negatives. Appendix~\ref{app:train-hparams} lists full hyperparameters. Post-processing grid-searches fixed top-$k$, ratio cut-off, and largest-gap cut-off on validation before applying the best mode to the test submission file.
 
 \subsection{Hardware}
 
-All major training and inference experiments are performed on a single NVIDIA RTX 4080 SUPER 16GB. This hardware budget directly shapes the method. Running 8192-token contrastive training with one query, one noticed case, and 15 negatives causes CUDA out-of-memory, so the final system uses 4096 tokens. The DAPT stage uses bf16, while dense retrieval fine-tuning and inference mainly use fp16 to improve memory usage. The DAPT stage on U.S. case law also remains incomplete after roughly 60 hours, reaching only 0.384 epoch. Therefore, the final results should be understood as the best stable system under a single 16GB GPU, not as a hardware-unconstrained upper bound.
+All major training and inference experiments run on one NVIDIA RTX 4080 SUPER 16GB. This budget directly shapes the method: 8192-token \texttt{1:1:15} contrastive training leads to CUDA out-of-memory, so the final system uses 4096 tokens. DAPT uses bf16, while dense retrieval fine-tuning and inference mainly use fp16 to reduce memory use. On this hardware, DAPT on U.S. case law takes roughly 60 hours and still covers less than half an epoch.

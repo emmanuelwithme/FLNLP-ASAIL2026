@@ -1,23 +1,23 @@
 \section{相關研究}
 
-本研究主要位於四條研究脈絡的交會處：noticed-case retrieval、THUIR 的結構化法律預訓練、檢索互動架構與排序目標，以及長文本 encoder 與動態負樣本設計。
+本研究位於 noticed-case retrieval、THUIR 結構感知法律預訓練、檢索互動架構與排序目標，以及長文本 dense retrieval 與動態負樣本設計的交會處。
 
 \subsection{法律判決檢索與 THUIR@COLIEE 2023}
 
-COLIEE Task~1 的重點在於找出真正支撐 query case 判決理由的 noticed cases。THUIR 在 COLIEE 2023 \cite{li2023thuir} 以 SAILER 為核心，結合 reference sentence extraction、post-processing 與 learning-to-rank，取得當年度最佳成績。其最重要的貢獻，是提出結構感知的法律預訓練：將判決書拆成 Fact、Reasoning、Decision 三段，由較深的 encoder 編碼 Fact，再把 `[CLS]` hidden state 注入兩個較淺的 decoders，用來重建被遮罩的 Reasoning 與 Decision。最終訓練目標為三個 masked language modeling loss 的總和，其中 Fact 的遮罩比例較低，Reasoning 與 Decision 較高，目的是讓 encoder 更專注於把案件事實壓縮成可檢索的表徵 \cite{li2023thuir}。本文延續 THUIR 的問題意識，但把焦點轉向兩個更直接的問題：citation-context query 是否仍適合長文本 encoder，以及 dense retrieval 是否主要受限於截斷。
+COLIEE Task~1 要求系統找出支撐 query judgment 判決理由的先例。THUIR@COLIEE 2023 \cite{li2023thuir} 以 SAILER 為核心，結合 reference sentence extraction、post-processing 與 learning to rank，取得當年度最佳成績。SAILER 採用結構感知法律預訓練：THUIR 收集約 50 萬篇美國聯邦與州法院判決書，並用 regular matching 抽取 Fact、Reasoning、Decision sections \cite{li2023thuir}。模型以較深的 encoder 表示 Fact，再將產生的 `[CLS]` hidden state 注入兩個較淺的 decoders，用來重建被遮罩的 Reasoning 與 Decision；pretraining 後只保留較深的 Fact encoder 作為文章編碼器，並繼續在 COLIEE 2023 資料上做 SFT \cite{li2023thuir}。本文延續此問題意識，但聚焦兩個問題：citation-context query 是否是長文本 encoder 下較好的策略，以及截斷是否是 dense retrieval 的主要瓶頸。
 
 \subsection{檢索互動架構與排序目標}
 
-在神經式檢索架構中，dual encoder 會將 query 與 candidate 分別編碼成向量，再以向量相似度計分，因此可以離線預先建立 candidate embeddings，是 dense retrieval 最常見的第一階段架構 \cite{karpukhin2020dpr}。cross encoder 則把 query 與 candidate 串接後一起輸入同一個 Transformer，讓所有 token 直接交互，通常更適合 reranking，但需要對每個 query--candidate pair 個別推論，成本顯著較高 \cite{nogueira2019bertpr}。late interaction 介於兩者之間，例如 ColBERT 先分別編碼 query 與文件 token，再以較便宜的 token-level interaction 聚合相似度，在效果與效率之間取得折衷 \cite{khattab2020colbert}。
+dual encoder 會將 query 與 candidate 分別編碼成向量，再以向量相似度計分，因此可以離線預先建立 candidate embeddings，是 dense retrieval 常見的第一階段架構 \cite{karpukhin2020dpr}。cross encoder 則把 query 與 candidate 串接後輸入同一個 Transformer，讓所有 token 直接互動，通常更適合 reranking，但每個 query--candidate pair 都需個別推論 \cite{nogueira2019bertpr}。late interaction 介於兩者之間，例如 ColBERT 先分別編碼 query 與文件 token，再於計分時聚合較便宜的 token-level interactions \cite{khattab2020colbert}。
 
-這種差異對本研究特別重要。由於 query 與 candidate 都是長篇判決書，若採用 cross encoder，單次 reranking 在單張 RTX 4080 SUPER 16GB 上很容易因 token 數暴增而超出模型上限或造成過高的記憶體成本。因此，本文把 dual encoder 作為第一階段主體，並把 cross encoder 與 late interaction 保留為後續工作。相對地，後段排序則採用 learning-to-rank。pointwise 方法把每個 query--document pair 視為獨立樣本；pairwise 方法學習哪一篇文件應排在另一篇前面，例如 RankNet \cite{burges2005ranknet}；listwise 方法則直接對整個候選排序進行學習，更貼近真實 ranking metric \cite{cao2007listnet,liu2009ltr}。本文的 dual encoder 對比式學習較接近 listwise：雖然 query 與單一文件的相似度是逐對計算，但每一步的 InfoNCE 損失會把 1 個 positive 與 15 個 negatives 放進同一個 softmax 共同正規化，優化整個候選集合中的相對排序。相對地，LightGBM LambdaRank 在更新形式上屬於 pairwise，因為它透過文件對之間的交換來產生梯度；但這些 lambda 的權重又直接來自整體排序對 NDCG 的影響，因此其最終優化目標帶有明顯的 listwise 性質。
+這種差異對本文特別重要，因為 query 與 candidate 都是長篇判決書。若使用 cross encoder，單卡 RTX 4080 SUPER 16GB 很容易因 token 數與 pair 數造成過高記憶體成本。因此，本文以 dual encoder 作為第一階段 dense retrieval 主體，並將 cross encoder 與 late interaction 留待未來工作。排序目標方面，pointwise 方法獨立計分 query--document pair，pairwise 方法學習文件間偏好，listwise 方法直接優化排序清單 \cite{burges2005ranknet,cao2007listnet,liu2009ltr}。在 binary relevance labels 下，本文的對比式 loss 並不是 classical listwise LTR objective，但它會把 1 個 positive 與 15 個 negatives 放在同一個 softmax 共同正規化，因此可視為每個 sampled candidate set 內的 listwise-style。LightGBM LambdaRank 則不同：它以不同 label 的文件對產生 pairwise gradients，但會讓對 NDCG 影響較大的交換取得較大權重。
 
 \subsection{長文本 Encoder 與 ModernBERT}
 
-ModernBERT \cite{warner2024modernbert} 是近年對 encoder-only Transformer 的重要改良模型，其設計同時拉長 context window、改善記憶體效率與提升推論速度。它採用 RoPE、pre-norm 與 GeGLU，並移除多數 bias 項；在注意力設計上，交替使用 global attention 與 local sliding-window attention，其中每第三層使用 global attention，其餘層使用 128-token local attention；在實作層則搭配 unpadding、Flash Attention 2/3 與編譯優化，以提升長文本訓練與推論效率 \cite{warner2024modernbert}。對本文而言，ModernBERT 的價值在於它提供了一個可直接檢驗「長文本是否為法律判決 dense retrieval 主要瓶頸」的長上下文 encoder。
+ModernBERT \cite{warner2024modernbert} 是為長 context、記憶體效率與快速推論設計的 encoder-only Transformer。它採用 RoPE、pre-norm 與 GeGLU，並移除多數 bias 項；注意力設計交替使用 global attention 與 local sliding-window attention，其中每第三層使用 global attention，其餘層使用 128-token local attention。在實作層，它結合 unpadding、Flash Attention 2/3 與 \texttt{torch.compile} \cite{warner2024modernbert}。對本文而言，ModernBERT 的價值在於它提供一個實用的長上下文 encoder，可用來檢驗截斷是否是法律 dense retrieval 的核心瓶頸。
 
 \subsection{動態負樣本與合法候選範圍}
 
-Dense retrieval 的對比式學習高度依賴負樣本品質。若負樣本過於容易，模型學不到穩定的判別邊界；若負樣本來源固定，卻又與當前模型狀態脫節，訓練同樣可能失敗。本文早期依照類似 THUIR 的流程，先以 BM25 top-100 建立 hard-negative pool，再在每個步驟抽取 15 篇負樣本，但幾乎無法收斂。這顯示法律判決檢索中的 hard negatives 不能只由 lexical rank 決定，還必須隨模型狀態動態更新。
+Dense retrieval 的對比式學習高度依賴負樣本品質。過易的負樣本學不到判別邊界；固定負樣本也可能與當前模型狀態脫節，不再對應模型實際混淆的案例。本文早期使用 BM25 top-100 hard-negative pool 幾乎無法收斂，顯示法律負樣本難度不能只由 lexical rank 近似。
 
-此外，法律檢索還有一個一般網頁檢索較少遇到的問題：若不限制候選範圍，某些語義相關、但年份晚於 query case 的未來判決，會被誤當成負樣本。這些文件未被標成 noticed case，未必因為它們真的不相關，而可能只是法官在時間上根本不可能引用。因此，本文把動態負樣本選取與候選庫範圍根據每個 query 判決書年份調整的機制結合，讓模型只在法律上合理的候選範圍內學習真正的負樣本。
+法律檢索也有一般網頁檢索較少遇到的時間限制。未來判決可能與 query case 語義相關，卻不可能被該 query 引用；若直接把它們視為普通負樣本，模型可能從「時間上無法被引用」的案例學到錯誤訊號。因此，本文結合動態負樣本與候選庫範圍根據每個 query 判決書年份調整的機制，讓模型在法律上合理的候選範圍內學習負樣本。

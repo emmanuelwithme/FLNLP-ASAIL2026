@@ -1,80 +1,77 @@
 \section{Method}
 
-This section describes the final pipeline: baselines, long-context encoding, contrastive supervised fine-tuning, dynamic negative sampling, domain-adaptive pretraining, scope filtering, learning to rank, and post-processing. We use the abbreviations DAPT, SFT, and LTR throughout.
-
-Figure~\ref{fig:task1-system-pipeline} summarizes the final Task~1 pipeline discussed in this section, separating train/valid preprocessing, model training, and test-time prediction.
+This section describes the final pipeline: baselines, long-context encoding, contrastive SFT, dynamic negative sampling, DAPT, scope filtering, LTR, and post-processing. Figure~\ref{fig:task1-system-pipeline} summarizes the train/validation preprocessing assets, the dynamic-negative training loop, and the test-time scoring and output path.
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{../shared/figures/task1_system_pipeline_en.pdf}
-  \caption{Overview of the final Task~1 pipeline used in this paper. The diagram highlights the train/valid preprocessing assets, the training loop with dynamic negative sampling, and the test-time prediction path that combines lexical scoring, dense scoring, LightGBM reranking, and final post-processing.}
+  \caption{Final Task~1 pipeline, including train/validation preprocessing, dynamic-negative training, lexical and dense scoring, LightGBM reranking, and post-processing at test time.}
   \label{fig:task1-system-pipeline}
 \end{figure}
 
 \subsection{BM25 and SAILER Baselines}
 
-We keep BM25 and SAILER as the main baselines. BM25 represents a strong lexical retrieval baseline, while SAILER corresponds to the legal encoder architecture proposed by THUIR@COLIEE 2023 \cite{li2023thuir}. In our experiments, we directly use the released SAILER model for embedding and similarity scoring.\footnote{\url{https://huggingface.co/CSHaitao/SAILER_en_finetune}} This setting is relatively favorable to SAILER because the released fine-tuned model may already have seen data overlapping with, or at least very close to, our validation distribution.
+We keep BM25 and SAILER as baselines. BM25 is a strong lexical retrieval baseline; SAILER is the THUIR@COLIEE 2023 legal encoder \cite{li2023thuir}. We directly use the released SAILER model for embedding and similarity scoring.\footnote{\url{https://huggingface.co/CSHaitao/SAILER_en_finetune}} It was fine-tuned on COLIEE 2023 rather than by us on COLIEE 2026, though the data may still be close or partially overlapping.
 
-Our lexical features mainly come from BM25 and query likelihood with Dirichlet smoothing (QLD). For a query $q$ and document $d$, BM25 is \cite{robertson2009bm25}
+Our lexical features mainly come from BM25 and query likelihood with Dirichlet smoothing (QLD). For query $q$ and document $d$, BM25 is \cite{robertson2009bm25}
 \begin{equation}
 \mathrm{BM25}(q,d)=\sum_{t \in q}\mathrm{IDF}(t)\cdot
 \frac{f(t,d)(k_1+1)}{f(t,d)+k_1\left(1-b+b\frac{|d|}{\mathrm{avgdl}}\right)},
 \end{equation}
-where $f(t,d)$ is the term frequency of $t$ in $d$, $|d|$ is document length, and $\mathrm{avgdl}$ is the average document length in the corpus. QLD is
+where $f(t,d)$ is term frequency, $|d|$ is document length, $\mathrm{avgdl}$ is average document length, $k_1$ controls term-frequency saturation, and $b$ controls length normalization. QLD with Dirichlet smoothing is \cite{zhai2008statistical}
 \begin{equation}
 \mathrm{QLD}(q,d)=\sum_{t \in q} c(t,q)\log \frac{c(t,d)+\mu p(t \mid C)}{|d|+\mu},
 \end{equation}
-where $c(t,q)$ and $c(t,d)$ are term counts and $p(t \mid C)$ is the collection language model.
+where $c(t,q)$ and $c(t,d)$ are term counts, $p(t \mid C)$ is the collection language model estimated from the corpus, and $\mu$ controls how much collection-level pseudo-count mass is mixed into the document model.
 
 \subsection{Long-Context Encoding with ModernBERT}
 
 \begin{sloppypar}
-To test whether truncation is the key bottleneck, we use Answer.AI's ModernBERT-base\footnote{\url{https://huggingface.co/answerdotai/ModernBERT-base}} encoder. ModernBERT natively supports 8192 tokens and is therefore better suited than SAILER for long judgments in principle \cite{warner2024modernbert}. In practice, however, if one contrastive batch contains one query, one positive, and 15 negatives, then 17 long documents must be encoded in one update step. On a single RTX 4080 SUPER 16GB, this makes 8192-token training infeasible, so all formal experiments use 4096 tokens.
+To test whether truncation is the main bottleneck, we use Answer.AI's ModernBERT-base\footnote{\url{https://huggingface.co/answerdotai/ModernBERT-base}} encoder, which natively supports 8192 tokens \cite{warner2024modernbert}. In contrastive training, however, one step encodes one query, one positive, and 15 negatives, i.e., 17 long judgments. Under a single RTX 4080 SUPER 16GB setup, this makes stable 8192-token training impractical, so formal experiments use 4096 tokens.
 \end{sloppypar}
 
-For each judgment, we use the encoder's leading `[CLS]` vector as the dense retrieval representation, followed in the implementation by a projector and L2 normalization. All dense rankings in this paper are then computed with cosine similarity.
+For each judgment, the encoder's leading `[CLS]` vector is passed through one projector layer and L2 normalization to form the dense representation. Dense rankings use cosine similarity.
 
 \subsection{Contrastive SFT and Static Hard Negatives}
 
-We formulate legal case retrieval as a contrastive query--positive--negative learning problem. Each contrastive sample contains one query case, one noticed case, and 15 negative judgments. Let the $i$-th training triple contain query $q_i$, positive $p_i$, negative set $\mathcal{N}_i$, similarity function $s(\cdot,\cdot)$, and temperature $\tau$. The contrastive SFT loss is
+We formulate retrieval as contrastive query--positive--negative learning. Each sample contains one query, one noticed case, and 15 negatives. For query $q_i$, positive $p_i$, negatives $\mathcal{N}_i$, similarity $s(\cdot,\cdot)$, and temperature $\tau$, the SFT loss is
 \begin{equation}
 \mathcal{L}_i=
 -\log
 \frac{\exp\left(s(q_i,p_i)/\tau\right)}
 {\exp\left(s(q_i,p_i)/\tau\right)+\sum_{n \in \mathcal{N}_i}\exp\left(s(q_i,n)/\tau\right)}.
 \end{equation}
-Although each similarity score is computed pairwise, the loss jointly normalizes one positive against 15 negatives in a single softmax. In that sense, our dual-encoder contrastive training is closer to listwise learning than to classical pairwise ranking.
+Although each similarity score is computed pairwise, the loss jointly normalizes one positive against 15 negatives in a single softmax. The dual-encoder training is therefore listwise-style within each sampled candidate set rather than a classical listwise LTR objective: it optimizes relative ordering among the candidates seen by each update.
 
-In early experiments, following a THUIR-style setup, we first build a hard-negative pool from BM25 top-100 candidates and then randomly sample 15 negatives per update. This is simple to implement, but the practical difficulty of the negatives is fixed entirely by lexical ranking.
+Early experiments followed a THUIR-like recipe: build a BM25 top-100 hard-negative pool and sample 15 negatives from it at each training step. This design is simple, but negative difficulty is fixed and entirely defined by lexical rank, so training quality is poor.
 
 \subsection{Dynamic Negative Sampling}
 
-Our most important methodological change is replacing static hard negatives with dynamic negative sampling. At the beginning of each epoch, we compute the current model's similarity scores for query--candidate pairs and turn these scores into sampling probabilities for negatives. If $\mathcal{C}_i$ is the negative pool for query $q_i$ at epoch $e$, then the sampling probability is
+Our key change is dynamic negative sampling. At the beginning of each epoch, the current model scores query--candidate similarities and converts those scores into sampling probabilities. Higher-scoring candidates are more likely to be sampled because the current model is more likely to confuse them with positives. If $\mathcal{C}_i$ is the negative pool for $q_i$ at epoch $e$, then
 \begin{equation}
 \pi_e(n \mid q_i)=
 \frac{\exp\left(\alpha s_e(q_i,n)\right)}
 {\sum_{m \in \mathcal{C}_i}\exp\left(\alpha s_e(q_i,m)\right)},
 \quad n \in \mathcal{C}_i,
 \end{equation}
-where $s_e$ is the current epoch similarity score and $\alpha$ controls how peaked the distribution is. In our implementation, the sampling temperature is set to 1.0, which corresponds to $\alpha=1$.
-This keeps negative difficulty synchronized with the current model state and avoids freezing it at a BM25-defined lexical notion of hardness.
+where $s_e$ is the current similarity score and $\alpha$ controls sharpness: larger values focus more on the highest-scoring negatives, while smaller values make sampling flatter. In our implementation, \texttt{sampling\_temperature=1.0}, so $\alpha=1$. This keeps difficulty synchronized with the current model rather than fixed by BM25-defined lexical similarity.
 
 \subsection{Domain-Adaptive Pretraining}
 
-Beyond task-specific SFT, we apply DAPT on the Common Pile CaseLaw Access Project subset so that the encoder better adapts to legal sentences, citation patterns, and procedural language. Because of the current GPU budget, this stage runs for about 60 hours and still covers only 0.384 epoch, so we treat it as an under-saturated but useful adaptation step.
+Beyond task-specific SFT, we apply DAPT on the Common Pile CaseLaw Access Project corpus. This stage adapts the encoder to long legal sentences, citation formats, and procedural language. Under the available GPU budget, it remains useful but under-saturated, covering only 0.384 epoch, or about 2.58 million of the 6.73 million judgments.
 
 \subsection{Year-Based Scope Filtering}
 
-We apply year-based scope filtering both during training data construction and during inference. The legal intuition is simple: a judge may cite prior cases, but not future ones. For each query, we therefore extract a decision year and restrict the negative pool and inference candidates to legally plausible older cases. Importantly, the current implementation does not discard gold positives when they fall outside the heuristic scope; such positives are still kept as supervised positive pairs.
+We apply year-based scope filtering during both training and inference. Legal judgments can cite only cases that already existed, so each query gets an extracted decision year and negatives/candidates are restricted to legally plausible older cases. The implementation does not delete gold positives by this rule: if a noticed case falls outside the heuristic scope because of year extraction noise, it remains a supervised positive.
 
-During training, scope filtering prevents future judgments from being mixed into the negative set. During inference, we build a per-query \texttt{query\_candidate\_scope} index offline and reuse it during similarity computation and reranking, so each query scores only candidates inside its own scope. In the shared scope index used here, the implementation rule is \texttt{candidate\_year <= query\_year + 1}, with a conservative one-year slack to absorb year-extraction noise.
+At inference, an offline \texttt{query\_candidate\_scope} index lets each query score only candidates in its own scope rather than the full collection. The shared rule is \texttt{candidate\_year <= query\_year + 1}, with one-year slack for extraction noise.
 
 \subsection{Learning to Rank (LTR)}
 
-Following THUIR's learning-to-rank strategy in WSDM Cup 2023, web search ranking, and NTCIR-16 WWW-4 \cite{chen2023wsdmcup,li2023websearch,yang2023ntcir}, we integrate dense and lexical signals into a final ranking model. For each query--candidate pair we build 28 numeric features that can be grouped into seven families: lexical scores, dense scores, ranking positions, length statistics, placeholder statistics, year difference, and similarities computed from aggregated embeddings over 1--3 document chunks. \texttt{query\_id} and \texttt{candidate\_id} are retained only as identifiers and are not used as training features.
+Following THUIR's learning-to-rank strategy in WSDM Cup 2023, web search ranking, and NTCIR-16 WWW-4 \cite{chen2023wsdmcup,li2023websearch,yang2023ntcir}, we combine dense and lexical signals in a final ranker. Each query--candidate pair has 28 numeric features across lexical, dense, rank, length, placeholder, year, and chunk-aggregation families; \texttt{query\_id} and \texttt{candidate\_id} are identifiers only and are not used as ranker features.
 
-The ranking model is LightGBM's \texttt{LGBMRanker}, trained with the \texttt{lambdarank} objective and \texttt{ndcg} evaluation metric. Early stopping is performed on the validation set, and the best validation model is used at test time.
+The ranking model is LightGBM's \texttt{LGBMRanker}. It uses the \texttt{lambdarank} objective and the \texttt{ndcg} metric. LambdaRank builds pairwise gradients from document swaps, but weights each swap by how much it changes NDCG, so training focuses more on errors that matter for the final ranked list. We apply validation early stopping and use the best validation model at test time.
 
 \subsection{Post-processing}
 
-After query-wise reranking, we apply two kinds of post-processing. The first is common legal filtering, including candidate-scope adjustment according to each query judgment year and self-document removal; the latter removes only the exact same case where \texttt{candidate\_id=query\_id}. The second is cut-off search on the validation set. We compare three strategies. \texttt{fixed\_topk} keeps the top $k$ items, where $k$ is the maximum number of candidates returned per query. \texttt{ratio\_cutoff} uses the top score as a reference, keeps candidates whose score is at least $p$ times that top score, and bounds the number of retained candidates by lower and upper limits $l$ and $h$. \texttt{largest\_gap\_cutoff} inspects the top $N$ candidates, finds the largest adjacent score drop, and cuts the list there; \texttt{buffer} keeps additional candidates after the gap, while $l$ and $h$ again define the minimum and maximum output size. The best parameters and results are reported in Section~7.
+After reranking, common filtering applies candidate scope and removes only the exact self-document where \texttt{candidate\_id=query\_id}. Cut-off search compares three strategies on validation. \texttt{fixed\_topk} keeps the top $k$ candidates, where $k$ is the maximum number of outputs per query. \texttt{ratio\_cutoff} uses the first score as a reference and keeps candidates whose score is at least $p$ times the top score, with $l$ and $h$ bounding the minimum and maximum outputs. \texttt{largest\_gap\_cutoff} inspects the top $N$ candidates and cuts at the largest adjacent score drop; \texttt{buffer} optionally keeps extra candidates after the gap, while $l$ and $h$ again bound output size. Section~7 reports the best parameters.

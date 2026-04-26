@@ -2,7 +2,7 @@
 
 \subsection{Full-Document vs. Citation-Context Queries}
 
-Table~\ref{tab:query-ablation} compares two query views on COLIEE 2026 validation: full-document queries and citation-context queries. Both models show the same conclusion: the full document is clearly better. For SAILER, F1@5 drops from 0.1213 to 0.1022; for ModernBERT DAPT+SFT, it drops from 0.1650 to 0.1038. The same downward trend in SAILER matters because the phenomenon appears beyond ModernBERT. At the same time, the ablation is conservative because the two views differ in length: the citation-context view is much shorter on average, and 512 English word tokens only serves as the NLTK-tokenized threshold for fallback expansion.
+Table~\ref{tab:query-ablation} compares two query views on 2026 validation: full-document queries and citation-context queries. Both models reach the same conclusion: the full judgment is much better as the query. For SAILER, F1@5 drops from 0.1213 to 0.1022 when using citation context; for ModernBERT DAPT+SFT, it drops from 0.1650 to 0.1038. The SAILER trend is important because it shows the phenomenon is not specific to ModernBERT.
 
 \begin{table}[t]
   \centering
@@ -15,13 +15,13 @@ Table~\ref{tab:query-ablation} compares two query views on COLIEE 2026 validatio
     ModernBERT fp16 & 0.1650 & 0.1038 \\
     \bottomrule
   \end{tabular}
-  \caption{COLIEE 2026 validation top-5 micro-F1. Full-document query = full cleaned judgment; citation-context query = citation-context extraction with fallback expansion. Candidate documents are always fixed to the full-document view.}
+  \caption{COLIEE 2026 validation top-5 micro-F1. Full-document query = cleaned full judgment; citation-context query = citation-centered context expanded with beginning text when needed. Candidates always use the full-document view.}
   \label{tab:query-ablation}
 \end{table}
 
 \subsection{Main Model Comparison on COLIEE 2026 Validation and Training}
 
-Tables~\ref{tab:main-results-valid} and \ref{tab:main-results-train} summarize the main model comparisons on COLIEE 2026 validation and training under cosine similarity. On validation, three conclusions are clear. First, DAPT alone does not replace task-specific supervision; in our 2025 exploration, DAPT-only no-SFT reaches only 0.0116 F1@5. Second, SFT already lets ModernBERT surpass both BM25 and SAILER, reaching 0.1573 F1@5. Third, adding DAPT and scope-filtered training on top of SFT further improves validation F1@5 to 0.1650. On training queries, ModernBERT + SFT reaches 0.2262 F1@5, while ModernBERT + DAPT + SFT rises to 0.3842, suggesting that DAPT has already improved fitting capacity even though only 0.384 epoch of continued pretraining has been completed.
+Tables~\ref{tab:main-results-valid} and \ref{tab:main-results-train} summarize the main cosine-similarity results on 2026 validation and training data. Three points stand out on validation. First, DAPT alone does not replace task-specific supervision; the DAPT-only no-SFT model observed during 2025 exploration reaches only 0.0116 F1@5 (COLIEE 2025 exploration result, not shown in the table). Second, SFT is already enough for ModernBERT to exceed BM25 and SAILER, reaching 0.1573 F1@5. Third, adding DAPT and scope-filtered training data on top of SFT further raises validation F1@5 to 0.1650. On training queries, ModernBERT + SFT reaches 0.2262, while ModernBERT + DAPT + SFT rises to 0.3842. Thus, DAPT clearly improves fitting capacity, even though 0.384 epoch of continued pretraining has not fully converted into validation gains.
 
 \begin{table}[t]
   \centering
@@ -63,9 +63,9 @@ Tables~\ref{tab:main-results-valid} and \ref{tab:main-results-train} summarize t
 
 \subsection{Dynamic Negatives and Year Scope Constraints}
 
-Following a THUIR-style setup, we first used BM25 top-100 candidates as a hard-negative pool and sampled 15 negatives per update. On COLIEE 2025 validation, however, this gives only about 0.00515 F1, nearly identical to random guessing at 0.00451. This shows that negative difficulty in legal case retrieval cannot be approximated by lexical rank alone. Once we replace the static design with dynamic negative sampling based on current model scores, the exploratory 2025 validation F1 jumps to 0.12834.
+Following a THUIR-like process, a BM25 top-100 hard-negative pool with 15 sampled negatives per update reaches only about 0.00515 F1 on COLIEE 2025 validation, close to random guessing at 0.00451. This indicates that negative difficulty in legal case retrieval cannot be defined by lexical rank alone. The change that makes the model start converging is dynamic hard-negative sampling based on current model scores; after this change, exploratory 2025 validation F1 rises to 0.12834.
 
-Scope filtering adds a second layer of stability. Its legal intuition is straightforward: a judge may cite prior cases only. On COLIEE 2025 validation, simply adding year scope constraints to 4096-token ModernBERT fp16 SFT raises F1@5 from 0.11931 to 0.12189. The gain is modest but consistent, and it matches the time order of legal citations.
+Scope filtering adds another layer of stability. Its legal intuition is direct: judges cannot cite future judgments, so future cases should not enter the negative pool or candidate set. On COLIEE 2025 validation, adding year-scope constraints to 4096-token ModernBERT fp16 SFT raises F1@5 from 0.11931 to 0.12189. The gain is small, but the direction is consistent with the temporal order of legal citation.
 
 \begin{table}[t]
   \centering
@@ -82,7 +82,7 @@ Scope filtering adds a second layer of stability. Its legal intuition is straigh
   \label{tab:scopefilter-effect}
 \end{table}
 
-A post-hoc audit further shows that the early train/validation shared scope was built from cleaned full-document text; raw judgments would have been the cleaner source. The discrepancy is limited: for the 2,001 train/validation queries in COLIEE 2026, the global Jaccard overlap, i.e., intersection over union, between full-document-text-based and raw-based scope is 0.9447, the mean per-query Jaccard is 0.9291, and the full-document-text-based scope still covers 97.86\% of the raw-based candidates on average. The legacy test scope is also highly similar to the raw test scope, and the final official submission switches back to raw-year scope.
+A post-hoc audit shows that the early train/validation shared scope was built by extracting years from cleaned full-document text, whereas the better source is the raw judgment. The discrepancy is limited: for 2,001 COLIEE 2026 train/validation queries, global Jaccard overlap (intersection over union) with raw-based scope is 0.9447, mean per-query Jaccard is 0.9291, and the cleaned-text scope still covers 97.86\% of raw-based candidates on average. The legacy test scope is likewise close to raw scope, and the final official submission uses raw-year scope.
 
 \begin{table}[t]
   \centering
@@ -99,55 +99,13 @@ A post-hoc audit further shows that the early train/validation shared scope was 
   \label{tab:scope-overlap}
 \end{table}
 
-Another implementation detail must be stated explicitly: the current scope preserves gold positives. It restricts only similarity scoring and the negative candidate pool, while positives still come directly from the official labels. An audit of the current contrastive JSON files shows that 256/6,595 (3.88\%) training positives and 81/1,654 (4.90\%) validation positives still fall outside the heuristic year scope but remain in training on purpose. This is intentional, because the year extractor is still rule-based; using the scope to delete positives would risk removing true noticed cases.
+One implementation detail is important: the scope does not delete gold positives. It restricts similarity scoring and the negative candidate pool, while positives still follow the official labels. Auditing the current contrastive JSON shows that 256/6,595 (3.88\%) training positives and 81/1,654 (4.90\%) validation positives fall outside the heuristic year scope but remain in training. This is intentional because year extraction is only a rule-based approximation; directly filtering positives by scope could remove true noticed cases.
 
 \subsection{Learning to Rank and Post-processing}
 
-Our learning-to-rank stage turns legally meaningful signals into explicit LightGBM features. Table~\ref{tab:ltr-features} lists the exact 28 features used in the current LTR pipeline, covering seven families of signals: lexical, dense, rank position, length, placeholder, year, and chunk aggregation. \texttt{query\_id} and \texttt{candidate\_id} are identifiers only and are not used as training features. The design goal of these features is to let LTR see both full-text retrieval scores and structural signals in legal text.
+LTR structures legally meaningful signals and lets LightGBM learn their combination. It uses 28 numeric features across lexical, dense, rank, length, placeholder, year, and chunk-aggregation families; \texttt{query\_id} and \texttt{candidate\_id} are identifiers only. The feature design lets the ranker see both full-document retrieval scores and legal-text structure signals. Appendix~\ref{app:ltr-features} lists all features.
 
-\begin{table}[t]
-  \centering
-  \scriptsize
-  \setlength{\tabcolsep}{4pt}
-  \begin{tabular}{@{}lp{0.76\textwidth}@{}}
-    \toprule
-    Feature Name & Description \\
-    \midrule
-    \texttt{bm25\_score} & BM25 lexical score between query and candidate. \\
-    \texttt{qld\_score} & Query likelihood score. \\
-    \texttt{bm25\_ngram\_score} & BM25 score from an n-gram / phrase index. \\
-    \texttt{dense\_score} & Dense retrieval similarity from the dual encoder. \\
-    \texttt{bm25\_rank} & Candidate rank under BM25. \\
-    \texttt{dense\_rank} & Candidate rank under dense retrieval. \\
-    \texttt{query\_length} & Lexical token count of the query. \\
-    \texttt{doc\_length} & Lexical token count of the candidate. \\
-    \texttt{len\_ratio} & \texttt{query\_length / doc\_length}. \\
-    \texttt{len\_diff} & \texttt{|query\_length - doc\_length|}. \\
-    \texttt{query\_citation\_num} & Number of \texttt{CITATION\_SUPPRESSED} markers in the query. \\
-    \texttt{query\_reference\_num} & Number of \texttt{REFERENCE\_SUPPRESSED} markers in the query. \\
-    \texttt{query\_fragment\_num} & Number of \texttt{FRAGMENT\_SUPPRESSED} markers in the query. \\
-    \texttt{doc\_citation\_num} & Number of \texttt{CITATION\_SUPPRESSED} markers in the candidate. \\
-    \texttt{doc\_reference\_num} & Number of \texttt{REFERENCE\_SUPPRESSED} markers in the candidate. \\
-    \texttt{doc\_fragment\_num} & Number of \texttt{FRAGMENT\_SUPPRESSED} markers in the candidate. \\
-    \texttt{query\_citation\_ratio} & Query citation placeholders divided by query length. \\
-    \texttt{query\_reference\_ratio} & Query reference placeholders divided by query length. \\
-    \texttt{query\_fragment\_ratio} & Query fragment placeholders divided by query length. \\
-    \texttt{doc\_citation\_ratio} & Candidate citation placeholders divided by candidate length. \\
-    \texttt{doc\_reference\_ratio} & Candidate reference placeholders divided by candidate length. \\
-    \texttt{doc\_fragment\_ratio} & Candidate fragment placeholders divided by candidate length. \\
-    \texttt{query\_year} & Extracted year of the query case. \\
-    \texttt{doc\_year} & Extracted year of the candidate case. \\
-    \texttt{year\_diff} & \texttt{query\_year - doc\_year}; set to 0 when the year is unknown. \\
-    \texttt{chunk\_sim\_max} & Maximum similarity among the aggregated embeddings of 1--3 query and candidate chunks. \\
-    \texttt{chunk\_sim\_mean} & Mean similarity among the aggregated embeddings of 1--3 query and candidate chunks. \\
-    \texttt{chunk\_sim\_top2\_mean} & Mean of the top two similarities among the aggregated embeddings of 1--3 query and candidate chunks. \\
-    \bottomrule
-  \end{tabular}
-  \caption{All 28 features actually used in learning to rank.}
-  \label{tab:ltr-features}
-\end{table}
-
-The cut-off search results are shown in Table~\ref{tab:cutoff-strategies}. Among the three strategies, \texttt{ratio\_cutoff} still performs best with parameters \texttt{p=0.99, l=4, h=12} and validation F1 of 0.178258.
+Table~\ref{tab:cutoff-strategies} shows the cut-off search results. Among the three strategies, \texttt{ratio\_cutoff} is best, with \texttt{p=0.99, l=4, h=12} and 0.178258 validation F1.
 
 \begin{table}[t]
   \centering
@@ -163,11 +121,11 @@ The cut-off search results are shown in Table~\ref{tab:cutoff-strategies}. Among
     \bottomrule
   \end{tabular}%
   }
-  \caption{Best parameters and performance of three cut-off strategies on COLIEE 2026 validation.}
+  \caption{Cut-off strategy search on COLIEE 2026 validation.}
   \label{tab:cutoff-strategies}
 \end{table}
 
-Table~\ref{tab:ltr-pipeline-progression} presents the overall ``dense retrieval $\rightarrow$ LTR $\rightarrow$ cut-off'' pipeline. The key point is that LTR is optimized for LambdaRank / NDCG, so the raw reranked top-5 list does not have to outperform the standalone dense top-5 list. The main gain appears after cut-off search. The table also shows that \texttt{Filtering by trial year} no longer changes the top-5 metrics on this validation candidate list because year scope has already been enforced upstream during LTR candidate construction, while \texttt{Self-doc removal} yields a small gain, raising F1 from 0.158933 to 0.159489. On validation, \texttt{ratio\_cutoff} still clearly outperforms \texttt{fixed\_topk} and \texttt{largest\_gap\_cutoff}, and it is also the version used for the final competition submission.
+Table~\ref{tab:ltr-pipeline-progression} shows the ``dense retrieval $\rightarrow$ LTR $\rightarrow$ cut-off'' pipeline. The key point is that LTR is optimized for LambdaRank / NDCG, so its raw top-5 output need not beat the standalone dense top-5 baseline. Its main gain appears after cut-off search. \texttt{Filtering by trial year} no longer changes top-5 metrics because the year scope is already enforced upstream in LTR candidate construction, while \texttt{Self-doc removal} raises F1 from 0.158933 to 0.159489. On validation, \texttt{ratio\_cutoff} is clearly better than \texttt{fixed\_topk} and \texttt{largest\_gap\_cutoff}, and it is the version used in the final official submission.
 
 \begin{table}[t]
   \centering
@@ -185,11 +143,11 @@ Table~\ref{tab:ltr-pipeline-progression} presents the overall ``dense retrieval 
     \parbox[t]{0.53\columnwidth}{or + ratio\_cutoff\\($p=0.99,\ l=4,\ h=12$)} & 0.178258 & 0.148598 & 0.222710 \\
     \bottomrule
   \end{tabular}
-  \caption{Process-oriented comparison of dense retrieval, LTR, and post-processing on COLIEE 2026 validation.}
+  \caption{Dense retrieval, LTR, and post-processing on COLIEE 2026 validation.}
   \label{tab:ltr-pipeline-progression}
 \end{table}
 
-To judge whether LTR really helps, a direct comparison between the official test runs \texttt{task1\_flnlpembed} and \texttt{task1\_flnlpltr} would be confounded by different cut-off settings. Table~\ref{tab:ltr-contribution} therefore uses the 2026 validation split and compares a dense-only pipeline with an LTR pipeline under a fairer setup where each side uses its own best cut-off. To make dense-only and LTR directly comparable, all \texttt{nDCG@10} values in this table are recomputed from the full 2026 validation labels. The result is consistent: LTR alone leaves raw top-5 F1 lower, yet raises raw \texttt{nDCG@10} from 0.253970 to 0.258978; after each side applies its best cut-off, the LTR pipeline improves F1 from 0.172535 to 0.178258 and \texttt{nDCG@10} from 0.222777 to 0.231970. In short, the gain from LTR is modest but real: it improves the quality of the top-ranked list, which later helps cut-off search recover a better final set.
+To judge whether LTR contributes, the official test runs \texttt{task1\_flnlpembed} and \texttt{task1\_flnlpltr} should not be compared directly because they use different cut-off settings. Table~\ref{tab:ltr-contribution} instead compares a dense-only pipeline and the full LTR pipeline on 2026 validation, each with its own best cut-off and recomputed \texttt{nDCG@10}. LTR alone as a raw top-5 reranker does not improve F1, but raw \texttt{nDCG@10} rises from 0.253970 to 0.258978. With best cut-offs applied to both pipelines, LTR improves F1 from 0.172535 to 0.178258 and \texttt{nDCG@10} from 0.222777 to 0.231970. The gain is modest but real: LTR mainly improves early ranking quality, making the later cut-off easier.
 
 \begin{table}[t]
   \centering
@@ -204,12 +162,12 @@ To judge whether LTR really helps, a direct comparison between the official test
     LTR + ratio\_cutoff & 0.178258 & 0.148598 & 0.222710 & 0.231970 \\
     \bottomrule
   \end{tabular}
-  \caption{Fair comparison between dense-only and LTR pipelines on COLIEE 2026 validation. The best dense-only cut-off is \texttt{largest\_gap\_cutoff} ($N=15,\ buffer=0,\ l=5,\ h=15$); the best LTR cut-off is \texttt{ratio\_cutoff} ($p=0.99,\ l=4,\ h=12$).}
+  \caption{Dense-only vs.\ LTR on COLIEE 2026 validation. Dense-only uses \texttt{largest\_gap\_cutoff} ($N=15,\ buffer=0,\ l=5,\ h=15$); LTR uses \texttt{ratio\_cutoff} ($p=0.99,\ l=4,\ h=12$).}
   \label{tab:ltr-contribution}
 \end{table}
 
 \subsection{Official Result and Comparison with the THUIR Excerpt}
 
-According to the official Task~1 results page \cite{coliee2026task1results}, our final submission \texttt{task1\_flnlpltr} achieves 0.2935 F1, outperforming both the dense-only run \texttt{task1\_flnlpembed} (0.2709) and the BM25-only run \texttt{task1\_flnlpbm25} (0.2496), and ranks 7th among 22 teams. The full team-by-team official ranking is moved to Appendix~\ref{app:official-ranking}, which keeps the leaderboard details available without expanding the main results section.
+The official Task~1 results \cite{coliee2026task1results} show \texttt{task1\_flnlpltr} at 0.2935 F1, above pure dense retrieval \texttt{task1\_flnlpembed} (0.2709) and pure BM25 \texttt{task1\_flnlpbm25} (0.2496), ranking 7th among 22 teams. Appendix~\ref{app:official-ranking} gives the leaderboard while keeping the main results discussion compact.
 
-Finally, comparing our results with Table~\ref{tab:thuir-table3-excerpt} makes the long-context argument clearer. In the THUIR excerpt, unlimited BM25 reaches F1 of 0.1541, while 512-token SAILER reaches 0.1385, so the lexical model is higher by 0.0156. On our held-out COLIEE 2026 validation split, by contrast, BM25 reaches F1 of 0.1499 and ModernBERT + DAPT + SFT reaches 0.1650, exceeding BM25 by 0.0151; on the same split, SAILER reaches only 0.1213, which is 0.0286 below BM25. These numbers strongly support our main claim: for legal case retrieval, a long-context encoder that can read 4096 tokens is already clearly stronger than BERT-like models limited to 512 tokens. Even though our current hardware fully covers only 56.11\% of the judgments at 4096 tokens, the long-context model still surpasses an unlimited-length lexical baseline.
+Finally, comparing our results with Table~\ref{tab:thuir-table3-excerpt} makes the value of long-context encoding concrete. In the THUIR excerpt, unlimited BM25 reaches 0.1541 F1, while 512-token SAILER reaches 0.1385, so BM25 is higher by 0.0156. On our held-out COLIEE 2026 validation split, BM25 reaches 0.1499 and ModernBERT + DAPT + SFT reaches 0.1650, exceeding BM25 by 0.0151; on the same split, SAILER remains at 0.1213, 0.0286 below BM25. Thus, for legal case retrieval, a 4096-token encoder can already outperform an unlimited-length lexical baseline, even though current hardware lets 4096 tokens fully cover only 56.11\% of judgments.
